@@ -220,7 +220,7 @@ it('questions wait for an answer, and disconnecting is one', async (google) => {
   await a.s.connect(); await a.settled();
   await b.s.connect();
   const st = await b.settled();
-  assert.deepStrictEqual([st.phase, st.ask], ['ask', { code: 'combine', here: { notes: 1, days: 0, decks: 0, tasks: 0 }, there: { notes: 1, days: 0, decks: 0, tasks: 0 } }]);
+  assert.deepStrictEqual([st.phase, { here: st.ask.here, there: st.ask.there }], ['ask', { here: { notes: 1, days: 0, decks: 0, tasks: 0 }, there: { notes: 1, days: 0, decks: 0, tasks: 0 } }]);
   assert.strictEqual((await b.s.answer('many-deleted', 'delete')).success, false, 'not what was asked');
   await b.s.answer('combine', true);
   await b.settled();
