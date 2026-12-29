@@ -175,6 +175,6 @@ it('what 0.9.0 set aside goes in once somebody knows how, and with 0.9.0 beside 
   await settle(a, b, o);
   assert.deepStrictEqual([b.save(), o.save()], [a.save(), a.save()]);
   assert.ok(a.save().n <= most && a.save().n >= 17, `${a.save().n} of ${most}`);
-  const all = new Set([...a.save().names, ...kept(b).flatMap((k) => JSON.parse(b.engine.valueOf(k.h)?.text || '{}').names || [])]);
-  assert.deepStrictEqual([all.size, a.save().names.length >= 13], [3 + 12, true], 'every name is there');
+  const all = new Set([...a.save().names, ...[a, b, o].flatMap((c) => kept(c).flatMap((k) => JSON.parse(c.engine.valueOf(k.h)?.text || '{}').names || []))]);
+  assert.deepStrictEqual([all.size, a.save().names.length >= 13], [3 + 12, true], 'every name is there, or set aside where it was made');
 });
