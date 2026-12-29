@@ -7,8 +7,10 @@ on:
       polykit:
         description: The branch of PolyKit to test with
         default: v4.4.0
-  push:
-    paths: ['.github/workflows/try.yml']
+      installer:
+        description: Make a Windows installer of that PolyKit too
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,3 +48,26 @@ jobs:
           path: addon/dist/*.pkaddon
           if-no-files-found: error
           retention-days: 14
+
+  windows:
+    if: inputs.installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: AL-Sayed1/polykit
+          ref: ${{ inputs.polykit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:win -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PolyKit-Windows
+          path: dist/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
