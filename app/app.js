@@ -338,9 +338,14 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     // Most rounds take less than a second: a ring that flashes every time would only distract.
     const badge = NEEDS.includes(phase) || (phase === 'ok' && clashes().length) ? 'attention' : busy && Date.now() - busySince >= 1000 ? 'busy' : '';
     const [, text] = now();
-    const next = { badge, icon: icon(phase === 'offline' ? 'off' : 'cloud'), description: phase === 'offline' ? 'Offline. Your work is safe here and syncs when you’re back.' : text };
+    const more = status.connected && status.news.length ? ' It can sync more now: press to choose.' : '';
+    const next = { badge, icon: icon(phase === 'offline' ? 'off' : 'cloud'), description: phase === 'offline' ? 'Offline. Your work is safe here and syncs when you’re back.' : `${text}${phase === 'ok' ? more : ''}` };
     if (JSON.stringify(next) !== shown) { shown = JSON.stringify(next); cloud.update(next); }
     cloud.setHidden(!status.connected);
+    if (more && api.storage.get('told', '') !== status.news.join()) {
+      api.storage.set('told', status.news.join());
+      api.toast('PolyKit Sync can sync more now. Press the cloud at the top to choose.');
+    }
   }
 
   async function refreshOffers() {
