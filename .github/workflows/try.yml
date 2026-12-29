@@ -11,6 +11,9 @@ on:
         description: Make a Windows installer of that PolyKit too
         type: boolean
         default: false
+      version:
+        description: What that PolyKit calls itself (a -beta version is offered the release later)
+        default: 4.4.0-beta.2
 
 permissions:
   contents: read
@@ -61,6 +64,9 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - run: npm version "$env:AS" --no-git-tag-version
+        env:
+          AS: ${{ inputs.version }}
       - run: npm run build:win -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
