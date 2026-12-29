@@ -9,6 +9,7 @@ const { createDrive } = require('../lib/drive');
 const { createCopy } = require('../lib/copy');
 const { createStore } = require('../lib/store');
 const { createEngine } = require('../lib/engine');
+const { createAddonData } = require('../lib/addonData');
 
 const ROOT = process.env.POLYKIT_DIR || path.join(__dirname, '..', '..', 'polykit');
 const real = fs.existsSync(path.join(ROOT, 'src/services/content/today.js'));
@@ -32,9 +33,46 @@ function polykit(dir) {
     stores: { study: () => study, tasks: () => tasks, notebook: () => notebook, cardSync: () => cardSync, today: todayStores(dir), timetable: () => shared },
   });
   content.snapshot.beforeWrite = async () => {}; // the daily backup is PolyKit's to test, and slow
+  // Addons, the way PolyKit keeps them: put through its own code for arriving data, with a page that is just a map.
+  const { createAddonArrivals } = src('main/addonArrivals');
+  const { arrive } = src('shared/addonStorage');
+  const addons = new Map(); // id -> { version, name, repository, on }
+  const page = {}; // localStorage
+  const ls = { getItem: (k) => page[k] ?? null, setItem: (k, v) => { page[k] = v; }, removeItem: (k) => { delete page[k]; }, key: (i) => Object.keys(page)[i], get length() { return Object.keys(page).length; } };
+  const configFile = path.join(dir, 'config.json');
+  const config = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { return {}; } };
+  const saveSettings = (id, change) => { const c = config(); c.addons = { ...c.addons, [id]: { ...c.addons?.[id], ...change } }; fs.writeFileSync(configFile, JSON.stringify(c)); };
+  const dataFile = (id, rel) => path.join(dir, 'addon-data', id, ...rel.split('/'));
+  let how = 'stops'; // what the addons here allow: 'stops' | 'page' (their code is in the window) | 'busy'
+  const arrivals = createAddonArrivals({
+    dir: path.join(dir, 'addons', '.arriving'),
+    fileOf: dataFile,
+    settings: { get: (id) => { const { secrets: _s, ...rest } = config().addons?.[id] || {}; return rest; }, set: (id, v) => { const c = config(); c.addons = { ...c.addons, [id]: { ...v, secrets: c.addons?.[id]?.secrets } }; fs.writeFileSync(configFile, JSON.stringify(c)); } },
+    sendStorage: (id, values) => { arrive({ [id]: values }, ls); return true; },
+  });
+  const addonsApi = {
+    installed: () => [...addons].map(([id, a]) => ({ id, name: a.name || id, version: a.version, on: a.on !== false, error: '', repository: a.repository ?? 'official' })),
+    putData: (id, change) => arrivals.put(id, change, { running: true, onArrive: how === 'busy' ? () => false : null, pause: how === 'stops' ? async (fn) => fn() : null }),
+  };
+  const storage = () => { const out = {}; for (const [k, v] of Object.entries(page)) { const [, id, key] = /^pk-addon:([^:]+):(.*)$/.exec(k); (out[id] ||= {})[key] = JSON.parse(v); } return out; };
+  const has = {
+    install: (id, version = '1.0.0', more = {}) => addons.set(id, { ...addons.get(id), version, ...more }),
+    remove: (id) => { addons.delete(id); fs.rmSync(path.join(dir, 'addon-data', id), { recursive: true, force: true }); const c = config(); if (c.addons) delete c.addons[id]; fs.writeFileSync(configFile, JSON.stringify(c)); for (const k of Object.keys(page)) if (k.startsWith(`pk-addon:${id}:`)) delete page[k]; },
+    write: (id, rel, content) => { fs.mkdirSync(path.dirname(dataFile(id, rel)), { recursive: true }); fs.writeFileSync(dataFile(id, rel), content); },
+    read: (id, rel) => { try { return fs.readFileSync(dataFile(id, rel), 'utf8'); } catch { return null; } },
+    drop: (id, rel) => fs.rmSync(dataFile(id, rel), { force: true }),
+    set: saveSettings,
+    settings: (id) => config().addons?.[id] || {},
+    keep: (id, key, value) => { if (value === null) delete page[`pk-addon:${id}:${key}`]; else page[`pk-addon:${id}:${key}`] = JSON.stringify(value); },
+    kept: (id) => storage()[id] || {},
+    are: (next) => { how = next; },
+    /** The window loads again: what waited goes in place before any addon runs. */
+    reload: () => { for (const id of arrivals.ids()) arrivals.settle(id); arrive(arrivals.takeStorage(), ls); },
+    storage,
+  };
   const make = (id) => {
     const api = content.apiFor(id, []);
-    return { ...api, id, study: { decks: () => study.listDecks() }, tasks: { ...api.tasks, list: () => structuredClone(tasks.listTodos()) } };
+    return { ...api, id, addons: addonsApi, store: { getUserDataDir: () => dir }, study: { decks: () => study.listDecks() }, tasks: { ...api.tasks, list: () => structuredClone(tasks.listTodos()) } };
   };
   // What the person does, through the same stores the app uses.
   const me = {
@@ -61,7 +99,7 @@ function polykit(dir) {
     text: (id) => notebook.readPage({ id }).markdown,
     titles: () => notebook.getTree().nodes.map((n) => n.title).sort(),
   };
-  return { api: make('polykit-sync'), other: make('some-addon'), me, content };
+  return { api: make('polykit-sync'), other: make('some-addon'), me, content, has };
 }
 
 /** A computer signed in to `google`. `clock` moves its clock (ms). */
@@ -75,7 +113,7 @@ async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir
   const { createTokens } = require('../lib/oauth');
   const tokens = createTokens(google.client, { load: () => refresh });
   const drive = createDrive({ baseUrl: google.url, tokens, sleep: async () => {} });
-  const start = () => createEngine({ api: pk.api, copy: createCopy(drive), store: createStore(path.join(dir, 'addon-data')), deviceName: name, parts: () => parts, log: (...a) => { if (process.env.SHOW_LOG) console.log(name, ...a); } });
+  const start = () => createEngine({ api: pk.api, copy: createCopy(drive), store: createStore(path.join(dir, 'addon-data')), deviceName: name, parts: () => parts, addons: () => pk.api.addons.installed(), addonData: createAddonData({ api: pk.api, storage: pk.has.storage }), log: (...a) => { if (process.env.SHOW_LOG) console.log(name, ...a); } });
   const c = { name, dir, parts, ...pk, drive, tokens, engine: start() };
   c.sync = () => c.engine.sync();
   c.restart = () => { c.engine = start(); };
