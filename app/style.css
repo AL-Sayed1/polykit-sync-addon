@@ -1,0 +1,26 @@
+/* PolyKit Sync's card in Settings. Colours come from PolyKit, so it follows every theme. */
+.pk-sync { display: grid; gap: 14px; }
+.pk-sync p { margin: 0; }
+.pk-sync-lead { max-width: 60ch; color: var(--text-secondary); }
+.pk-sync-name { font-weight: 600; color: var(--text-primary); }
+.pk-sync-text { font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+.pk-sync-text a { color: var(--accent); }
+.pk-sync-now { display: flex; align-items: baseline; gap: 9px; color: var(--text-primary); }
+.pk-sync-now::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); transform: translateY(-1px); }
+.pk-sync-now[data-tone='busy']::before { background: var(--accent); animation: pk-sync-beat 1.4s ease-in-out infinite; }
+.pk-sync-now[data-tone='ask']::before, .pk-sync-now[data-tone='wait']::before { background: var(--amber); }
+.pk-sync-now[data-tone='stop']::before { background: var(--red); }
+@keyframes pk-sync-beat { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .pk-sync-now::before { animation: none !important; } }
+.pk-sync-account { justify-content: space-between; }
+.pk-sync-ask { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--accent-soft); }
+.pk-sync-part { display: grid; gap: 6px; }
+.pk-sync-part h4 { margin: 0; font: 600 13px/1.4 var(--font-sans); color: var(--text-secondary); }
+.pk-sync-addons { padding-left: 18px; border-left: 2px solid var(--border-hairline); }
+.pk-sync-fold > summary { cursor: pointer; width: fit-content; font-weight: 600; color: var(--text-secondary); }
+.pk-sync-fold > summary:hover { color: var(--text-primary); }
+.pk-sync-fold > :not(summary) { margin-top: 8px; }
+.pk-sync-fold ul { margin: 8px 0 0; padding-left: 18px; }
+.pk-sync-kept pre { margin: 0 0 12px; padding: 10px 12px; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--font-sans); color: var(--text-primary); background: var(--bg-card-subtle); border-radius: var(--radius-sm); }
+.pk-sync-logo { float: left; width: 32px; height: 32px; margin-right: 10px; border-radius: 8px; }
+.pk-sync-end { padding-top: 12px; border-top: 1px solid var(--border-hairline); }

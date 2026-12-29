@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.pkaddon
+.env
+client.json
+__pycache__/

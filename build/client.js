@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const secret = String(process.env.GOOGLE_CLIENT_SECRET || '').trim();
-const releasing = process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF === 'refs/heads/main';
+const releasing = Boolean(process.env.GITHUB_ACTIONS) && process.env.GITHUB_EVENT_NAME !== 'pull_request';
 if (!secret) {
   // Pull requests from other people's copies get no secrets: they are checked and tested without one.
   console.error('GOOGLE_CLIENT_SECRET is not set, so this build cannot sign in to Google.');

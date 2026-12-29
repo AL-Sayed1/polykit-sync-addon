@@ -1,0 +1,18 @@
+{
+  "id": "polykit-sync",
+  "name": "PolyKit Sync",
+  "version": "0.9.0",
+  "description": "Keeps your notes, flashcards, tasks, Today page and addons the same on all your computers, through a hidden folder in your own Google Drive.",
+  "author": "AL-Sayed1",
+  "homepage": "https://github.com/AL-Sayed1/polykit-sync-addon",
+  "logo": "logo.png",
+  "polykit": ">=4.4.0",
+  "main": "main.js",
+  "renderer": {
+    "scripts": ["app/app.js"],
+    "styles": ["app/style.css"]
+  },
+  "notifications": [
+    { "id": "stopped", "label": "Syncing has stopped", "description": "When PolyKit Sync can’t go on without you, once a day at most." }
+  ]
+}

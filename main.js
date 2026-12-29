@@ -1,5 +1,7 @@
 // PolyKit Sync, main module: everything it does happens here (lib/). The window only shows it (app/).
+const fs = require('node:fs');
 const os = require('node:os');
+const path = require('node:path');
 const { createSession } = require('./lib/session');
 const { FORMAT } = require('./lib/copy');
 
@@ -18,7 +20,7 @@ function client(electron) {
   // The release build writes it (build/client.js); it is never in this repository.
   let secret = '';
   try {
-    ({ secret } = require('./client.json'));
+    ({ secret } = JSON.parse(fs.readFileSync(path.join(__dirname, 'client.json'), 'utf8')));
   } catch {
     // built without one: Settings says so when somebody tries to connect
   }
@@ -34,7 +36,7 @@ let session = null;
 const undo = [];
 
 exports.activate = (api) => {
-  const { app, BrowserWindow, shell, powerMonitor } = api.electron;
+  const { app, BrowserWindow, shell } = api.electron;
   const missing = NEEDS.filter((path) => typeof path.split('.').reduce((o, k) => o?.[k], api) !== 'function');
   if (missing.length) {
     api.log.error('this PolyKit lacks', missing.join(', '));
@@ -51,7 +53,7 @@ exports.activate = (api) => {
     openBrowser: (url) => shell.openExternal(url),
     isFocused: () => Boolean(BrowserWindow.getFocusedWindow?.()),
     ...(process.env.POLYKIT_SYNC_TEST_GOOGLE && !app?.isPackaged ? { times: { ...require('./lib/session').TIMES, settle: 400, poll: 1500, quietPoll: 1500, focus: 0 } } : {}),
-    askStorage: () => { if (!BrowserWindow.getAllWindows?.().length) return false; api.emit('storage?'); return true; },
+    askStorage: () => { if (!BrowserWindow.getAllWindows?.().length) return false; api.emit('storage:ask'); return true; },
     onStatus: (status) => { api.emit('status', status); say(status); },
   });
   const s = session;
@@ -79,14 +81,9 @@ exports.activate = (api) => {
   const heard = (record) => { if (record?.origin !== own) s.changed(); };
   for (const group of ['notes', 'decks', 'cards', 'tasks', 'reviews', 'progress', 'today', 'timetable']) api[group].onChange(heard);
   api.addons.onChange(() => s.changed());
-  const listen = (target, event) => {
-    if (!target?.on) return;
-    const fn = () => s.look();
-    target.on(event, fn);
-    undo.push(() => target.removeListener?.(event, fn));
-  };
-  listen(app, 'browser-window-focus');
-  listen(powerMonitor, 'resume');
+  const front = () => s.look();
+  app.on?.('browser-window-focus', front);
+  undo.push(() => app.removeListener?.('browser-window-focus', front));
   s.start();
 };
 
