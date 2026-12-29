@@ -12,7 +12,7 @@ const { createEngine } = require('../lib/engine');
 const { createAddonData } = require('../lib/addonData');
 
 const ROOT = process.env.POLYKIT_DIR || path.join(__dirname, '..', '..', 'polykit');
-const real = fs.existsSync(path.join(ROOT, 'src/services/content/today.js'));
+const real = fs.existsSync(path.join(ROOT, 'src/main/addonArrivals.js'));
 const src = (file) => require(path.join(ROOT, 'src', file)); // eslint-disable-line global-require
 
 function polykit(dir) {
