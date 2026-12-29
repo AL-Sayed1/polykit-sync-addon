@@ -6,7 +6,7 @@ This is an early version (0.9). It has been tested a lot, but keep a backup: **S
 
 ## Use it
 
-1. In PolyKit, open **Settings → Storage & Data** and press **Connect Google Drive**. Your browser opens, and you sign in to Google there.
+1. In PolyKit, open **Settings → PolyKit Sync** and press **Connect Google Drive**. Your browser opens, and you sign in to Google there.
 2. Do the same on your other computer.
 3. If both already have something in them, PolyKit shows what each one has and asks how to start: bring both together, or make this computer like the other. The second way backs this computer up first, and you can go back for 30 days.
 
@@ -35,7 +35,7 @@ Nothing is dropped without a word.
 
 ## Your data
 
-Everything goes from your computer to your own Google Drive and back. There is no server of ours in between. The addon asks Google for one permission, its own hidden folder (`drive.appdata`), and can't see your other files. See PolyKit's [privacy page](https://al-sayed1.github.io/polykit/docs/privacy.html).
+Everything goes from your computer to your own Google Drive and back. There is no server of ours in between. The addon asks Google for one permission, its own hidden folder (`drive.appdata`), and can't see your other files. If a school or company runs your Google account, it may be able to see what is in it, the copy included. See PolyKit's [privacy page](https://al-sayed1.github.io/polykit/docs/privacy.html).
 
 **Disconnect** stops one computer. **Delete Copy…** removes the copy from your Drive for good.
 
@@ -51,7 +51,7 @@ Each computer writes only its own list of what it has (`head-…`), and content 
 | `lib/local.js`, `lib/addonData.js` | Reading and writing PolyKit's items, and what addons save |
 | `lib/copy.js`, `lib/drive.js`, `lib/oauth.js` | The copy in Google Drive, and signing in |
 | `lib/session.js` | When it syncs, and what the person is told |
-| `app/` | The card in Settings, and the help page |
+| `app/` | Its page in Settings, and its help page |
 
 ## Work on it
 
