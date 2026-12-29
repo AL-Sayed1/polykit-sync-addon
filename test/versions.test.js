@@ -131,11 +131,11 @@ it('going back to an older PolyKit Sync does not touch what the newer one rememb
   const mine = fs.readFileSync(file, 'utf8');
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(mine), format: FORMAT + 1, more: true }));
   const later = fs.readFileSync(file, 'utf8');
-  a.restart();
+  a.crash();
   await assert.rejects(a.sync(), (err) => err.ask?.code === 'update');
   assert.strictEqual(fs.readFileSync(file, 'utf8'), later);
   fs.writeFileSync(file, mine);
-  a.restart();
+  a.crash();
   a.me.page('Next', 'x');
   await a.sync();
   assert.deepStrictEqual(a.me.titles(), ['Lecture', 'Next']);

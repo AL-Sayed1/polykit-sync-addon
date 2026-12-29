@@ -82,6 +82,7 @@ function polykit(dir, { older = false, platform = 'win32' } = {}) {
     /** The window loads again: what waited goes in place before any addon runs. */
     reload: () => { for (const id of arrivals.ids()) arrivals.settle(id); arrivals.storagePlaced?.(arrive(arrivals.takeStorage(), ls)); },
     storage,
+    revert: (all) => { for (const k of Object.keys(page)) delete page[k]; for (const [id, keys] of Object.entries(all)) for (const [k, v] of Object.entries(keys)) has.keep(id, k, v); },
     /** The addon says how its data is joined: the text of its join.js, or a folder that has one. */
     joins: (id, what) => { const folder = fs.existsSync(what) ? what : path.join(dir, 'addons', id); if (folder !== what) { fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, 'join.js'), what); } joins.set(id, folder); },
   };
@@ -140,7 +141,9 @@ async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir
   const start = () => createEngine({ api: pk.api, copy: createCopy(drive), store: createStore(path.join(dir, 'addon-data')), deviceName: name, parts: () => parts, addons: () => pk.api.addons.installed(), addonData: createAddonData({ api: pk.api, storage: pk.has.storage }), log: (...a) => { if (process.env.SHOW_LOG) console.log(name, ...a); } });
   const c = { name, dir, parts, ...pk, drive, tokens, engine: start() };
   c.sync = () => c.engine.sync();
-  c.restart = () => { c.engine = start(); };
+  c.restart = () => { c.engine.close?.(); c.engine = start(); };
+  /** PolyKit crashes, and what addons keep in the window is back to `page` (has.storage at some moment before). */
+  c.crash = (page = null) => { if (page) pk.has.revert(page); c.engine = start(); };
   /** Syncs, giving `answers` ({ combine: true, 'many-deleted': 'delete' }) when asked. */
   c.syncAnswering = async (answers) => {
     for (let i = 0; i < 5; i += 1) {

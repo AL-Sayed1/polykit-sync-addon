@@ -89,6 +89,36 @@ it('page storage is joined key by key, also while it waits for the window', asyn
   for (const c of [a, b]) assert.deepStrictEqual([c.has.kept(G).points.n, c.has.kept(G).prefs], [9, { sound: false, size: 2 }]);
 });
 
+it('a crash that takes the window’s storage a few seconds back costs nobody anything', async (google) => {
+  const [a, b] = await machines(google, ['Laptop', 'Desktop']);
+  const points = (c, n) => c.has.keep(G, 'points', { n, names: [], last: '' });
+  points(a, 5);
+  await settle(a, b);
+  b.has.reload();
+  await settle(b, a);
+  const early = b.has.storage();
+  points(a, 20);
+  a.has.keep(G, 'extra', { n: 1, names: [], last: '' });
+  await settle(a, b);
+  b.has.reload();
+  points(b, 25);
+  await settle(b, a);
+  b.crash(early);
+  await settle(b);
+  b.has.reload();
+  await settle(b, a);
+  a.has.reload();
+  await settle(a, b);
+  for (const c of [a, b]) assert.deepStrictEqual([c.has.kept(G).points.n, c.has.kept(G).extra?.n], [25, 1], c.name);
+  // Further than the last round saw: that counts, once.
+  points(b, 31);
+  b.crash();
+  await settle(b, a);
+  a.has.reload();
+  await settle(a, b);
+  assert.deepStrictEqual([a, b].map((c) => c.has.kept(G).points.n), [31, 31]);
+});
+
 it('without a way to join, the newer one counts, the other waits 30 days, and it is asked once', async (google) => {
   const [a, b] = await machines(google, ['Laptop', 'Desktop']);
   a.has.write(G, 'big.json', '{"level":1}');
