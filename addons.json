@@ -12,9 +12,10 @@
         "Google Drive",
         "Backup"
       ],
-      "summary": "The same notes, flashcards, tasks and Today page on all your computers.",
+      "summary": "The same notes, flashcards, tasks, Kip and games on all your computers.",
       "description": [
-        "Start a note on your laptop and finish it on your PC. PolyKit Sync keeps your notes, flashcards, tasks, Today page and, if you like, your addons the same everywhere, through a hidden folder in your own Google Drive.",
+        "Start a note on your laptop and finish it on your PC. PolyKit Sync keeps your notes, flashcards, tasks, Today page, Kip and, if you like, your addons and settings the same everywhere, through a hidden folder in your own Google Drive.",
+        "Play a game on one computer and go on where you left it on the other. A new computer gets the addons it is missing with one button.",
         "Choose what syncs on each computer. If you already use two, PolyKit shows what each one has and asks how to start. Passwords and saved sign-ins stay where they are. Your copy is never sent to us. If your school or company runs your Google account, it may be able to see what is in it."
       ],
       "pictures": [
@@ -24,13 +25,13 @@
           "caption": "The same notebook on a laptop and a PC"
         },
         {
-          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/ca5d54699469197fcdbd9cf559c76d6a1e87b40d/store/2.webp",
-          "sha256": "6c369d0dd868529ab3938da2c9889aa5d5703e6f4b1ce32a3bbe3222e6d9d3c5",
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/f02d1ab0b16702e69ea961b5e926d89a7676a47d/store/2.webp",
+          "sha256": "25f82022292716daa59b4fac53e0bd4959aa4f0fee1a0196ebf3e74f4b04a6aa",
           "caption": "Two computers you already use: you choose how to start"
         },
         {
-          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/ca5d54699469197fcdbd9cf559c76d6a1e87b40d/store/3.webp",
-          "sha256": "969cd356cac8bf3bedc9686644ef7bd31df74dea1a5191b9884a93ceb3430f30",
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/f02d1ab0b16702e69ea961b5e926d89a7676a47d/store/3.webp",
+          "sha256": "3351712b2a6c3586d68e747c71d98e22c6cabce7a92123da3173f3971dfdea15",
           "caption": "Choose what syncs, on each computer"
         }
       ],
@@ -57,6 +58,15 @@
         }
       ],
       "versions": [
+        {
+          "version": "0.10.0",
+          "polykit": "4.4.0",
+          "url": "https://github.com/AL-Sayed1/polykit-sync-addon/releases/download/polykit-sync-v0.10.0/polykit-sync.pkaddon",
+          "sha256": "30a96be53fc35bf61c6151f835ab427eeb851431311e83e5c5eb70bb69bf6114",
+          "size": 141162,
+          "date": "2026-12-29",
+          "notes": "# PolyKit Sync 0.10.0\n\n**More comes along, and your games go on where you left them.**\n\n- **New things to sync, with a switch for each:** practice exam results, starred assignments, imported calendars, documents you read with their highlights, and Kip's level and looks. Your settings, theme and shortcuts come along if you switch that on.\n- **Games go on where you left them.** PolyKit Sync gets your newest progress when a game opens and sends it when you close it. What you played on two computers becomes one.\n- **Get All** installs the addons from your other computer in one go, with what they saved, and shows which ones still need you to sign in.\n\nFor all of it, download PolyKit 4.4.0 once more: its files are newer than the first ones. It also needs Kip's Break Arcade 2.2.0 for the games.\n\nHappy studying!"
+        },
         {
           "version": "0.9.0",
           "polykit": "4.4.0",
