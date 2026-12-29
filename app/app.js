@@ -384,9 +384,9 @@ PolyKitAddons.register('polykit-sync', async (api) => {
   api.help.addPages([{
     id: 'polykit-sync',
     title: 'PolyKit Sync',
-    summary: 'The same notes, flashcards, tasks and Today page on all your computers, through your own Google Drive.',
+    summary: 'The same notes, flashcards, tasks, Kip and addons on all your computers, through your own Google Drive.',
     icon: 'refresh',
-    keywords: ['sync', 'google drive', 'cloud', 'second computer', 'laptop', 'backup', 'copy', 'disconnect', 'delete'],
+    keywords: ['sync', 'google drive', 'cloud', 'second computer', 'laptop', 'backup', 'copy', 'disconnect', 'delete', 'game progress', 'kiplings', 'get all'],
     sections: [
       { id: 'start', title: 'Set it up', blocks: [
         ['steps', [
@@ -404,16 +404,23 @@ PolyKitAddons.register('polykit-sync', async (api) => {
           ['Make this computer like the other', 'What is here is replaced by what the other one has. PolyKit makes a backup of this computer first, and {ui:Go Back…} brings it back for 30 days. The other computer doesn’t change.'],
         ]],
         ['p', 'There is only one Today page and one timetable, so you choose whose to use. The other one’s texts wait under {ui:Set aside for you}.'],
+        ['p', 'Is this computer missing addons that you use on the other one? Press {ui:Get All} in PolyKit Sync. PolyKit shows them in one list, installs the ones you leave ticked, and what they saved is there before they first start. One that was installed from a file asks you for that file.'],
+        ['p', 'Signing in never syncs. {ui:Still to sign in} lists the accounts you use on another computer and not yet here, each with a button that opens its own sign-in.'],
         ['p', 'Two different accounts, say one Moodle account on each? Signing in stays separate. If an addon should stay different on this computer, switch it off here; the others keep syncing it.'],
       ] },
       { id: 'choose', title: 'Choose what syncs', blocks: [
         ['p', 'Each kind of thing has its own switch, on each computer. Switching one off deletes nothing anywhere. Switch it on again and both sides are put together.'],
-        ['p', '{ui:Addons} starts off. Switched on, it shows your other computers which addons you have, and copies everything they save. Each addon has a switch of its own. Your other computers offer the addons they are missing; nothing is installed until you do it.'],
+        ['p', '{ui:PolyKit’s settings, theme and shortcuts} starts off. Switched on, it carries your theme, shortcuts, start page, reminder times, study and timer choices and how pages are arranged. Zoom, starting with the computer, updates, folders, sounds and access for AI apps stay where they are.'],
+        ['p', '{ui:Addons} starts off too. Switched on, it shows your other computers which addons you have and where you are signed in, and copies everything they save. Each addon has a switch of its own.'],
+        ['p', 'An imported calendar goes along with its link. A private calendar link works like a key, so switch calendars off if you don’t want it in your Drive.'],
+        ['p', 'Documents you read come along as whole files, a few at a time after everything else. Files over 50 MB stay on their computer. When your Drive is full, only new documents stop.'],
         ['p', 'Passwords and other saved sign-ins never leave a computer, so you sign in to Moodle, Canvas or your portal once on each.'],
       ] },
       { id: 'same', title: 'Changed on two computers', blocks: [
         ['p', 'Work on different parts of a note is put together. If the same line was changed on both, you get two notes side by side, the second one named after the computer it comes from. Reviews on two computers both count.'],
-        ['p', 'Where only one version can stay, such as a title or an addon’s file, the other one waits under {ui:Set aside for you} for 30 days.'],
+        ['p', 'What Kip earns on each computer adds up.'],
+        ['p', 'Games go on where you left them: PolyKit gets the newest progress when one opens and sends yours when you close it. If you played on both before they could sync, a game that knows how puts the two together. Kip’s Break Arcade does: best scores, plays and every Kipling from both are there.'],
+        ['p', 'An addon that doesn’t say how gets one question instead: both versions with their computer and time, and you choose which one to go on with. The other one waits under {ui:Set aside for you} for 30 days, as does a title or anything else that can only be one way.'],
       ] },
       { id: 'delete', title: 'Deleting', blocks: [
         ['p', 'What you delete goes to the trash on your other computers too. If you changed it there after that, the change wins and it stays. When you delete a lot at once, PolyKit asks before it does so elsewhere.'],
@@ -421,6 +428,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       ] },
       { id: 'versions', title: 'Different versions', blocks: [
         ['p', 'Computers with different versions of PolyKit sync with each other. An older one leaves alone what it doesn’t know yet. If it can’t go on without an update, it says so and changes nothing, while the others keep syncing. PolyKit Sync needs PolyKit 4.4 or newer.'],
+        ['p', 'PolyKit 4.4 got more for syncing shortly after it came out. If PolyKit Sync says that your PolyKit can’t do all of this yet, download PolyKit once more and install it over the one you have. Everything stays.'],
       ] },
       { id: 'stop', title: 'Stop syncing', blocks: [
         ['facts', [
