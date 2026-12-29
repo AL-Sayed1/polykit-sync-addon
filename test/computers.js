@@ -6,16 +6,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createDrive } = require('../lib/drive');
-const { createCopy } = require('../lib/copy');
-const { createStore } = require('../lib/store');
-const { createEngine } = require('../lib/engine');
-const { createAddonData } = require('../lib/addonData');
 
 const ROOT = process.env.POLYKIT_DIR || path.join(__dirname, '..', '..', 'polykit');
 const real = fs.existsSync(path.join(ROOT, 'src/main/addonArrivals.js'));
 const src = (file) => require(path.join(ROOT, 'src', file)); // eslint-disable-line global-require
 
-function polykit(dir) {
+/** `older`: a PolyKit 4.4.0 from before there were functions for Kip, settings, exams, documents and calendars. */
+function polykit(dir, { older = false, platform = 'win32' } = {}) {
   const { createAddonContent } = src('main/addonContent');
   const { createSharedData } = src('main/sharedData');
   const { StudyDeckStore } = src('services/studyDeckStore');
@@ -28,9 +25,22 @@ function polykit(dir) {
   const notebook = new NotebookStore({ dataDir: dir });
   const cardSync = createNotebookCardSync({ notebookStore: notebook, studyDeckStore: study });
   const shared = createSharedData({ store: { getUserDataDir: () => dir } });
+  const { CompanionStore } = src('services/companionStore');
+  const companion = new CompanionStore({ dataDir: dir });
+  const ledger = (id, focus) => ({ id, day: '2027-01-01', focusToday: 0, focusBefore: focus, reviews: 0, start: {}, done: [], same: {}, best: {} });
+  if (!older && !companion.get().state.earned) companion.save({ earned: ledger(`l${Math.random().toString(36).slice(2, 11)}`, 0) }); // PolyKit's window was open once
+  // PolyKit's settings, in a folder of their own: the addons here write config.json by themselves.
+  const prefsDir = path.join(dir, 'prefs');
+  fs.mkdirSync(prefsDir, { recursive: true });
+  const configStore = src('services/configStore').createConfigStore({ dataDir: prefsDir });
+  const shortcuts = src('main/shortcutService').createShortcutService({ store: configStore, manager: { apply() {}, status: () => ({}), dispose() {} }, platform });
+  const window = {}; // what the page keeps of them
+  const preferences = src('main/preferences').createPreferences({ dataDir: prefsDir, store: configStore, shortcuts, sendToPage: (values) => { Object.assign(window, values); setImmediate(() => preferences.fromPage({ values: { ...window }, took: values })); return true; } });
+  preferences.fromPage({ values: { look: '' } });
   const content = createAddonContent({
     dataDir: dir,
-    stores: { study: () => study, tasks: () => tasks, notebook: () => notebook, cardSync: () => cardSync, today: todayStores(dir), timetable: () => shared },
+    preferences,
+    stores: { companion: () => companion, study: () => study, tasks: () => tasks, notebook: () => notebook, cardSync: () => cardSync, today: todayStores(dir), timetable: () => shared },
   });
   content.snapshot.beforeWrite = async () => {}; // the daily backup is PolyKit's to test, and slow
   // Addons, the way PolyKit keeps them: put through its own code for arriving data, with a page that is just a map.
@@ -43,6 +53,8 @@ function polykit(dir) {
   const config = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { return {}; } };
   const saveSettings = (id, change) => { const c = config(); c.addons = { ...c.addons, [id]: { ...c.addons?.[id], ...change } }; fs.writeFileSync(configFile, JSON.stringify(c)); };
   const dataFile = (id, rel) => path.join(dir, 'addon-data', id, ...rel.split('/'));
+  const using = new Set(); // addons that fill the window
+  const joins = new Map(); // addon -> the folder with its join.js
   let how = 'stops'; // what the addons here allow: 'stops' | 'page' (their code is in the window) | 'busy'
   const arrivals = createAddonArrivals({
     dir: path.join(dir, 'addons', '.arriving'),
@@ -53,6 +65,7 @@ function polykit(dir) {
   const addonsApi = {
     installed: () => [...addons].map(([id, a]) => ({ id, name: a.name || id, version: a.version, on: a.on !== false, error: '', repository: a.repository ?? 'official' })),
     putData: (id, change) => arrivals.put(id, change, { running: true, onArrive: how === 'busy' ? () => false : null, pause: how === 'stops' ? async (fn) => fn() : null }),
+    ...(older ? {} : { joinData: (id, items) => src('main/addonJoin').joinData(joins.get(id) || dir, items), inUse: (id) => using.has(id) }),
   };
   const storage = () => { const out = {}; for (const [k, v] of Object.entries(page)) { const [, id, key] = /^pk-addon:([^:]+):(.*)$/.exec(k); (out[id] ||= {})[key] = JSON.parse(v); } return out; };
   const has = {
@@ -69,14 +82,17 @@ function polykit(dir) {
     /** The window loads again: what waited goes in place before any addon runs. */
     reload: () => { for (const id of arrivals.ids()) arrivals.settle(id); arrive(arrivals.takeStorage(), ls); },
     storage,
+    /** The addon says how its data is joined: the text of its join.js, or a folder that has one. */
+    joins: (id, what) => { const folder = fs.existsSync(what) ? what : path.join(dir, 'addons', id); if (folder !== what) { fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, 'join.js'), what); } joins.set(id, folder); },
   };
   const make = (id) => {
     const api = content.apiFor(id, []);
+    if (older) { for (const name of ['kip', 'preferences', 'exams', 'documents', 'stars', 'calendars']) delete api[name]; api.notes = Object.fromEntries(Object.entries(api.notes).filter(([name]) => !['materials', 'setMaterials'].includes(name))); }
     return { ...api, id, addons: addonsApi, store: { getUserDataDir: () => dir }, study: { decks: () => study.listDecks() }, tasks: { ...api.tasks, list: () => structuredClone(tasks.listTodos()) } };
   };
   // What the person does, through the same stores the app uses.
   const me = {
-    study, tasks, notebook, cardSync, shared, today: todayStores(dir)(),
+    study, tasks, notebook, cardSync, shared, companion, preferences, shortcuts, configStore, today: todayStores(dir)(),
     page: (title, markdown = '', parentId = null) => {
       const n = notebook.createNode({ title, markdown, parentId });
       cardSync.sync(n.id);
@@ -91,6 +107,12 @@ function polykit(dir) {
       const p = notebook.readJournal({ date });
       cardSync.save({ pageId: date, markdown: change(p.markdown), expectedRevision: p.revision });
     },
+    /** Kip has earned `focus` rounds on this computer, under its own name, and looks like this. */
+    kip: (name, focus, look = null) => {
+      const { state } = companion.get();
+      companion.save({ earned: ledger(name, focus), xp: Math.max(state.xp || 0, focus * 25) });
+      if (look) companion.bring({ custom: look, art: '' });
+    },
     trash: (id) => {
       const { pageIds } = notebook.context({ id });
       notebook.trashNode({ id });
@@ -103,8 +125,10 @@ function polykit(dir) {
 }
 
 /** A computer signed in to `google`. `clock` moves its clock (ms). */
-async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-sync-')), token, parts = {} } = {}) {
-  const pk = polykit(dir);
+async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-sync-')), token, parts = {}, released = '', older = false, platform } = {}) {
+  const pk = polykit(dir, { older, platform });
+  const lib = (name) => require(path.join(__dirname, released ? `released/${released}/lib` : '../lib', name)); // eslint-disable-line global-require
+  const [{ createCopy }, { createStore }, { createEngine }, { createAddonData }] = ['copy', 'store', 'engine', 'addonData'].map(lib);
   let refresh = token;
   if (!refresh) {
     refresh = `r-${Math.random()}`;
@@ -133,19 +157,23 @@ async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir
 }
 
 /** Everything a computer holds that syncs, in a form that can be compared between computers. */
-function contents(c) {
-  const { createLocal } = require('../lib/local');
+function contents(c, { also = () => true } = {}) {
+  const { createLocal, isUsual } = require('../lib/local');
   const local = createLocal(c.api, { device: () => 'compare', decks: () => ({ ...c.engine.state().decks }) });
   const v = local.view();
   const out = {};
   for (const key of local.keys(v).sort()) {
-    if (key.startsWith('log:')) continue;
+    if (key.startsWith('log:') || !also(key)) continue;
     const value = local.read(key, v);
     if (key.startsWith('prog:') && !Object.keys(value.cards).length) continue;
     // PolyKit makes these with their first card, so one that is empty may be missing elsewhere.
     if (['deck:journal', 'deck:unfiled'].includes(key) && !Object.keys(value.cards).length) continue;
     // The task of a piece of coursework has one id everywhere. Made on two computers, each keeps the moment it was made there.
     if (key.startsWith('task:todo_cw_')) delete value.createdAt;
+    if (isUsual(key, value)) continue;
+    if (key.startsWith('doc:')) delete value.file; // the PDF comes later
+    if (key === 'kip:earned') { delete value.table.celebrated; if (!Object.keys(value.table).length) continue; }
+    if (key.startsWith('set:shortcut.')) delete value.everywhere;
     out[key] = value;
   }
   return out;

@@ -52,7 +52,7 @@ it('the question says what each side holds, and where only one can stay', async 
   const err = await pc.sync().then(() => null, (e) => e);
   assert.strictEqual(err.ask.code, 'combine');
   assert.deepStrictEqual([err.ask.here, err.ask.there], [{ notes: 4, days: 0, decks: 3, tasks: 3 }, { notes: 4, days: 0, decks: 3, tasks: 3 }]);
-  assert.deepStrictEqual(err.ask.choose, { today: true, timetable: true, addons: [] });
+  assert.deepStrictEqual(err.ask.choose, { today: true, timetable: true, settings: false, addons: [] });
   assert.deepStrictEqual(err.ask.computers.map((c) => c.name), ['Laptop']);
 });
 
