@@ -139,7 +139,7 @@ async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir
   const tokens = createTokens(google.client, { load: () => refresh });
   const drive = createDrive({ baseUrl: google.url, tokens, sleep: async () => {} });
   const start = () => createEngine({ api: pk.api, copy: createCopy(drive), store: createStore(path.join(dir, 'addon-data')), deviceName: name, parts: () => parts, addons: () => pk.api.addons.installed(), addonData: createAddonData({ api: pk.api, storage: pk.has.storage }), log: (...a) => { if (process.env.SHOW_LOG) console.log(name, ...a); } });
-  const c = { name, dir, parts, ...pk, drive, tokens, engine: start() };
+  const c = { name, dir, parts, old: Boolean(released), sourceId: (m) => src('services/notes/sources').sourceIdOf(m), ...pk, drive, tokens, engine: start() };
   c.sync = () => c.engine.sync();
   c.restart = () => { c.engine.close?.(); c.engine = start(); };
   /** PolyKit crashes, and what addons keep in the window is back to `page` (has.storage at some moment before). */

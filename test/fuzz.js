@@ -16,7 +16,13 @@ function random(seed) {
 
 const WORD = /w\d+x/g;
 
-async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {} } = {}) {
+/** A game that says how two computers' progress goes together. Its points only add up from the last version both had. */
+const JOIN = `const points = ({ base, older, newer }) => ({ n: base ? older.n + newer.n - base.n : Math.max(older.n, newer.n), names: [...new Set([...older.names, ...newer.names])].sort() });
+exports.files = { 'save.json': points }; exports.storage = { best: ({ older, newer }) => Math.max(older, newer) };`;
+const PDF = (n) => Buffer.from(`%PDF-1.4 document ${n}`);
+
+/** `released`: the last computer runs this version of PolyKit Sync on the PolyKit of its day, and knows less. */
+async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = '', log = () => {} } = {}) {
   const r = random(seed);
   const google = await startGoogle();
   const computers = [];
@@ -27,8 +33,15 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {
   const word = () => { words += 1; madeBy.set(`w${words}x`, doing); return `w${words}x`; };
   const gone = (text) => { for (const w of String(text).match(WORD) || []) removed.add(w); };
   try {
-    for (let i = 0; i < count; i += 1) computers.push(await computer(google, ['Laptop', 'Desktop', 'Library'][i], { parts: { addons: true } }));
-    for (const c of computers) { c.has.install('my-game'); c.has.are(r.of(['stops', 'page'])); }
+    for (let i = 0; i < count; i += 1) computers.push(await computer(google, ['Laptop', 'Desktop', 'Library'][i], released && i === count - 1 ? { parts: { addons: true }, released, older: true } : { parts: { addons: true, settings: true } }));
+    for (const c of computers) { c.has.install('my-game'); c.has.are(r.of(['stops', 'page'])); c.has.install('my-join'); if (!c.old) c.has.joins('my-join', JOIN); c.focus = 0; }
+    computers[0].has.write('my-join', 'save.json', '{"n":0,"names":[]}');
+    await settle(...computers);
+    for (const c of computers) c.has.reload();
+    await settle(...computers);
+    let points = 0;
+    let best = 0;
+    const now = computers.filter((c) => !c.old);
 
     const pages = (c) => c.me.notebook.getTree().nodes.filter((n) => n.kind === 'page').map((n) => n.id);
     const books = (c) => c.me.notebook.getTree().nodes.filter((n) => n.kind === 'notebook').map((n) => n.id);
@@ -82,6 +95,31 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {
     work.addonKeeps = (c) => c.has.keep('my-game', `k${r.int(2)}`, r.chance(0.2) ? null : r.int(100));
     work.addonAgain = (c) => { if (r.chance(0.15)) { gone([0, 1, 2].map((n) => c.has.read('my-game', `f${n}.txt`)).join(' ')); c.has.remove('my-game'); } else c.has.install('my-game'); };
     work.windowLoads = (c) => c.has.reload();
+    const save = (c) => JSON.parse(c.has.read('my-join', 'save.json') || '{"n":0,"names":[]}');
+    const more = {
+      plays: (c) => { const n = 1 + r.int(9); points += n; const s = save(c); c.has.write('my-join', 'save.json', JSON.stringify({ n: s.n + n, names: [...s.names, word()].sort() })); },
+      scores: (c) => { best += 1; c.has.keep('my-join', 'best', best); c.page = c.has.storage(); },
+      kip: (c) => { c.focus += 1 + r.int(3); c.me.kip(c.name, c.focus, r.chance(0.3) ? { shell: r.of(['mint', 'gold', 'red']), at: new Date(Date.UTC(2027, 0, 1, 0, i_())).toISOString() } : null); },
+      star: (c) => c.other.stars.set(`moodle:${r.int(4)}@s.1`, r.chance(0.6)),
+      calendar: (c) => { const list = c.other.calendars.list(); const cal = list.length && r.of(list); if (cal && r.chance(0.2)) return c.other.calendars.remove(cal.id); return c.other.calendars.write(cal ? { ...cal, name: `Cal ${i_()}` } : { id: `sub_${c.name[0].toLowerCase()}${r.int(3)}`, kind: 'feed', name: `Cal ${i_()}`, color: '#112233', url: `https://calendar.example/${r.int(3)}.ics` }); },
+      exam: async (c) => { const d = decks(c).filter((id) => c.me.study.getDeck(id).cards.length); if (!d.length) return; const id = r.of(d); const card = c.me.study.getDeck(id).cards[0]; const old = c.other.exams.read(id) || []; await c.other.exams.write(id, [{ id: `exam_${i_()}_${c.name}`, submittedAt: new Date(Date.UTC(2027, 0, 1, 0, i_())).toISOString(), elapsedSec: 9, flaggedIds: [], items: [{ cardId: card.id, origIdx: 0, cardSnapshot: { id: card.id, prompt: card.prompt, answerText: card.answerText }, userAns: 'A', selfGrade: true, kind: 'correct', userText: 'A', correctText: 'A', weight: 1 }] }, ...old].slice(0, 3)); },
+      reads: async (c) => {
+        const n = r.int(3);
+        const material = { kind: 'remote', provider: 'moodle', name: `Slides ${n}.pdf`, fileurl: `https://moodle.example/file/${n}.pdf` };
+        const id = require('node:path') && c.sourceId(material);
+        const old = c.other.documents.read(id);
+        const file = old?.file || (await c.other.documents.addFile(PDF(n))).name;
+        const marks = [...(old?.highlights || [])];
+        if (marks.length && r.chance(0.2)) gone(marks.splice(r.int(marks.length), 1)[0].note);
+        else marks.push({ id: `h-${String(i_()).padStart(6, '0')}${c.name[1]}`, type: 'text', color: 'yellow', rects: [{ p: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.02 }], text: 'T', note: word(), createdAt: '2027-01-01T10:00:00.000Z' });
+        await c.other.documents.write(id, { name: material.name, material, file, pages: 9, ...old, page: 1 + r.int(9), openedAt: new Date(Date.UTC(2027, 0, 1, 0, i_())).toISOString(), highlights: marks }, { expectedRevision: old?.revision ?? null });
+      },
+      links: async (c) => { const p = pages(c); if (!p.length) return; const id = r.of(p); const n = r.int(3); const list = c.other.notes.materials(id); await c.other.notes.setMaterials(id, list.length && r.chance(0.3) ? list.slice(1) : [...list.filter((m) => !m.fileurl?.endsWith(`/${n}.pdf`)), { kind: 'remote', provider: 'moodle', name: `Slides ${n}.pdf`, fileurl: `https://moodle.example/file/${n}.pdf` }]); },
+      prefers: (c) => c.me.preferences.write(r.of([{ 'timer.focus': r.of([25, 45, 50, null]) }, { theme: { base: r.of(['dark', 'light']), look: '' } }, { shortcuts: { 'study.dailyReview': r.of(['Alt+S', 'Alt+X', null]) } }, { 'study.decks': decks(c).slice(0, 2) }, { 'notes.favourites': pages(c).slice(0, 2) }])),
+    };
+    let step_ = 0;
+    const i_ = () => step_;
+    for (const [name, fn] of Object.entries(more)) work[name] = (c) => (c.old && !['plays'].includes(name) ? null : fn(c));
     const names = Object.keys(work);
     let step = 0;
     const say = (c, what) => log(step, c.name, what);
@@ -96,6 +134,7 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {
     };
     for (let i = 0; i < steps; i += 1) {
       step = i;
+      step_ = i;
       const c = r.of(computers);
       if (r.chance(0.3)) {
         const kind = trouble && r.chance(0.4) ? r.of(['drop', 'cut', 500, 'half', 429]) : null;
@@ -103,12 +142,12 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {
         google.fail = kind ? () => { after -= 1; return after < 0 && r.chance(0.7) ? kind : null; } : null;
         await tryOut(c);
         google.fail = null;
-        if (r.chance(0.2)) { c.restart(); say(c, 'restarted'); }
+        if (r.chance(0.2)) { c.restart(); say(c, 'restarted'); } else if (r.chance(0.1)) { c.crash(c.old || r.chance(0.5) ? null : c.page); say(c, 'crashed'); }
       } else {
         const what = r.of(names);
         say(c, what);
         doing = `step ${i}, ${c.name}, ${what}`;
-        work[what](c);
+        await work[what](c);
       }
     }
     for (const c of computers) c.has.install('my-game');
@@ -118,7 +157,8 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {
       for (const c of computers) c.has.reload();
     }
     await settle(...computers);
-    const all = computers.map(contents);
+    const known = ([key]) => /^(nb|day|deck|prog|task|today|sticky|widget|timetable)/.test(key);
+    const all = computers.map((c) => contents(c)).map((x) => (released ? Object.fromEntries(Object.entries(x).filter(known)) : x));
     const differences = [];
     for (let i = 1; i < all.length; i += 1) {
       for (const key of new Set([...Object.keys(all[0]), ...Object.keys(all[i])])) {
@@ -128,8 +168,12 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {
     }
     if (differences.length) throw new Error(`the computers differ: ${differences.join('\n')}`);
     const everywhere = JSON.stringify(all[0]) + JSON.stringify(computers.map((c) => c.engine.state().shown || []));
-    const saved = (c) => canonical([0, 1, 2].map((n) => c.has.read('my-game', `f${n}.txt`)).concat([c.has.settings('my-game'), c.has.kept('my-game')]));
+    const saved = (c) => canonical([0, 1, 2].map((n) => c.has.read('my-game', `f${n}.txt`)).concat([c.has.settings('my-game'), c.has.kept('my-game'), save(c), ...(c.old ? [] : [])]));
     for (const c of computers) if (saved(c) !== saved(computers[0])) throw new Error(`the addon's data differs:\n${computers.map((x) => `${x.name}: ${saved(x)}`).join('\n')}`);
+    // Every point once, and what Kip earned on each computer is known on all of them.
+    if (!released) for (const c of now) assert.deepStrictEqual([save(c).n, c.has.kept('my-join').best || 0], [points, best], `points on ${c.name}`);
+    else for (const c of now) assert.ok(save(c).n <= points && c.has.kept('my-join').best === (best || undefined), `points on ${c.name}: ${save(c).n} of ${points}, best ${c.has.kept('my-join').best} of ${best}`);
+    for (const c of now) assert.deepStrictEqual(Object.fromEntries(Object.entries(c.me.companion.shared().earned.sources || {}).map(([k, v]) => [k, v.focus || 0]).filter(([, n]) => n)), Object.fromEntries(now.filter((x) => x.focus).map((x) => [x.name, x.focus]).sort()), 'Kip');
     const heldAside = [];
     for (const c of computers) for (const k of c.engine.state().shown || []) if (k.h) heldAside.push(JSON.stringify(c.engine.valueOf(k.h) ?? null));
     const lost = [];
@@ -152,7 +196,7 @@ if (require.main === module) {
     let failed = 0;
     for (let seed = from; seed <= to; seed += 1) {
       try {
-        const res = await fuzz(seed, { steps: Number(process.argv[4] || 60), log: from === to ? (...a) => console.log(...a) : undefined });
+        const res = await fuzz(seed, { steps: Number(process.argv[4] || 60), released: process.env.RELEASED || '', log: from === to ? (...a) => console.log(...a) : undefined });
         if (from === to) console.log(res);
       } catch (err) {
         failed += 1;
