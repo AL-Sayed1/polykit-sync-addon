@@ -4,6 +4,14 @@ Keeps your notes, flashcards, tasks, Today page and addons the same on all your 
 
 This is an early version (0.9). It has been tested a lot, but keep a backup: **Settings → Storage & Data** in PolyKit.
 
+## Get it
+
+It is in [PolyKit Previews](https://github.com/AL-Sayed1/polykit-previews), the list of addons that are still early.
+
+1. In PolyKit, press **Addons** at the bottom of the sidebar, then **Repositories** and **Add Repository**.
+2. Paste `https://github.com/AL-Sayed1/polykit-previews` and press **Add Repository**.
+3. Press **Get** on PolyKit Sync.
+
 ## Use it
 
 1. In PolyKit, open **Settings → PolyKit Sync** and press **Connect Google Drive**. Your browser opens, and you sign in to Google there.
