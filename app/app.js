@@ -1,8 +1,9 @@
-// PolyKit Sync in the window: its page in Settings, a button in the top bar when it needs the person, and its Help page.
+// PolyKit Sync in the window: its page in Settings, a cloud in the top bar, and its Help page.
 // Everything it shows comes from main.js as one status; nothing is decided here.
 PolyKitAddons.register('polykit-sync', async (api) => {
   const PRIVACY = 'https://al-sayed1.github.io/polykit/docs/privacy.html';
-  const CLOUD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18H7z"/></svg>';
+  const PATHS = { cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18H7z"/>', off: '<path d="M9.4 5.6a6 6 0 0 1 8.5 4.94A3.8 3.8 0 0 1 20 16.9M17.5 18H7a4.5 4.5 0 0 1-.6-8.96L7 8.3"/><path d="M3 3l18 18"/>' };
+  const icon = (name) => `<svg viewBox="1.4 0.8 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
   let status = await api.invoke('status');
   let offers = [];
   let open = {}; // which folded parts are open
@@ -254,15 +255,25 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     if (mine) root.querySelector(`[data-press="${CSS.escape(mine)}"]`)?.focus({ preventScroll: true });
   }
 
-  /* ------------------------------------------------------------ when it needs the person */
+  /* ------------------------------------------------------------ the cloud in the top bar */
 
-  const attention = api.topbar.addButton({
-    id: 'attention', label: 'PolyKit Sync needs you', text: 'Sync', icon: CLOUD, tone: 'accent', hidden: true, onClick: () => api.settings.reveal(page),
-  });
+  // Only a cloud. How it goes is in its hint; what should be seen without pointing at it has a shape: a turning ring while
+  // it syncs, an exclamation mark when it needs the person, a cloud struck out without a connection.
+  const cloud = api.topbar.addButton({ id: 'cloud', label: 'PolyKit Sync', icon: icon('cloud'), hidden: true, onClick: () => api.settings.reveal(page) });
+  const NEEDS = ['ask', 'signed-out', 'full', 'setup', 'broken'];
+  let shown = '';
+  let busySince = 0;
   function look() {
-    const needs = status.connected && ['ask', 'signed-out', 'full', 'setup', 'broken'].includes(status.phase);
-    if (needs) attention.update?.({ description: status.phase === 'ask' ? 'It has a question before it goes on.' : status.message });
-    attention.setHidden(!needs);
+    const { phase } = status;
+    const busy = ['syncing', 'saving', 'deleting', 'leaving'].includes(phase);
+    if (!busy) busySince = 0;
+    else if (!busySince) { busySince = Date.now(); setTimeout(look, 1000); }
+    // Most rounds take less than a second: a ring that flashes every time would only distract.
+    const badge = NEEDS.includes(phase) ? 'attention' : busy && Date.now() - busySince >= 1000 ? 'busy' : '';
+    const [, text] = now();
+    const next = { badge, icon: icon(phase === 'offline' ? 'off' : 'cloud'), description: phase === 'offline' ? 'Offline. Your work is safe here and syncs when you’re back.' : text };
+    if (JSON.stringify(next) !== shown) { shown = JSON.stringify(next); cloud.update(next); }
+    cloud.setHidden(!status.connected);
   }
 
   async function refreshOffers() {
@@ -285,7 +296,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     if (next?.parts || next?.phase === 'broken') show(next);
     refreshOffers();
   });
-  setInterval(() => { if (status.connected && root.offsetParent) draw(); }, 30000);
+  setInterval(() => { if (!status.connected) return; look(); if (root.offsetParent) draw(); }, 30000);
 
   // What addons keep in this window's storage can only be read here; main.js asks for it before it syncs.
   const PREFIX = /^pk-addon:([a-z][a-z0-9-]{1,39}):([^]+)$/;
@@ -314,6 +325,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
           'Do the same on your other computer. If both already have something in them, PolyKit shows what each one has and asks how to start.',
         ]],
         ['p', 'From then on it syncs by itself: a few seconds after you change something, and every few minutes for what you did elsewhere. Without internet you go on working, and it catches up later.'],
+        ['p', 'The cloud in the top bar shows how it goes: point at it to read more. A turning ring means it is syncing, an exclamation mark means it needs you, and a struck-out cloud means there is no internet.'],
         ['p', 'Better use a Google account of your own. A school or company may be able to see what is in an account it runs, and may not allow addons like this one.'],
       ] },
       { id: 'first', title: 'Two computers you already use', blocks: [
