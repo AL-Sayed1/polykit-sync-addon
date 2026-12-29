@@ -231,6 +231,24 @@ it('another Google account starts from what is on this computer, not from the ol
   } finally { await other.close(); }
 });
 
+it('a question stays on screen while PolyKit looks again', async (google) => {
+  const a = await polykit(google, 'Laptop');
+  a.me.page('One', 'x');
+  await a.s.connect();
+  await a.settled();
+  const b = await polykit(google, 'Desktop');
+  b.me.page('Two', 'y');
+  await b.s.connect();
+  assert.strictEqual((await b.settled()).phase, 'ask');
+  b.statuses.length = 0;
+  b.me.page('Three', 'z');
+  const now = await b.syncs();
+  await new Promise((r) => { setTimeout(r, 200); });
+  assert.deepStrictEqual([[...new Set(b.statuses)], now.ask.here.notes], [['ask'], 2]);
+  await b.s.answer('combine', { how: 'combine' });
+  await wait(() => b.s.status().phase === 'ok');
+});
+
 it('questions wait for an answer, and disconnecting is one', async (google) => {
   const [a, b, c] = [await polykit(google, 'Laptop'), await polykit(google, 'Desktop'), await polykit(google, 'Library')];
   a.me.page('A', '1');

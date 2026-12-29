@@ -120,7 +120,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
   const PARTS = [
     ['notes', 'Notes and journal', 'With their pictures, files and the questions inside them.'],
     ['cards', 'Flashcards and progress', 'Decks, what you know so far, and your review history. For cards made from notes, keep notes on too.'],
-    ['tasks', 'Tasks', 'With their steps, dates and repeats.'],
+    ['tasks', 'Tasks', 'With their dates, steps, reminders and links.'],
     ['today', 'Today page and timetable', 'Your layout, sticky notes, AI widgets and the timetable you typed.'],
     ['addons', 'Addons', 'Which addons you have and everything they save. That can include grades, a username or other people’s names. Saved sign-ins stay here.'],
   ];
