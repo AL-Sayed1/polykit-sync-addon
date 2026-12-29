@@ -1,4 +1,27 @@
 {
   "category": "Miscellaneous",
-  "summary": "The same notes, flashcards, tasks and Today page on all your computers, through your own Google Drive."
+  "tags": [
+    "Sync",
+    "Google Drive",
+    "Backup"
+  ],
+  "summary": "The same notes, flashcards, tasks and Today page on all your computers.",
+  "description": [
+    "Start a note on your laptop and finish it on your PC. PolyKit Sync keeps your notes, flashcards, tasks, Today page and, if you like, your addons the same everywhere, through a hidden folder in your own Google Drive.",
+    "Choose what syncs on each computer. If you already use two, PolyKit shows what each one has and asks how to start. Passwords and saved sign-ins stay where they are, and nobody else can see your copy."
+  ],
+  "pictures": [
+    {
+      "file": "store/1.webp",
+      "caption": "The same notebook on a laptop and a PC"
+    },
+    {
+      "file": "store/2.webp",
+      "caption": "Two computers you already use: you choose how to start"
+    },
+    {
+      "file": "store/3.webp",
+      "caption": "Choose what syncs, on each computer"
+    }
+  ]
 }
