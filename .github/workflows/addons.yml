@@ -25,4 +25,4 @@ jobs:
       - uses: AL-Sayed1/polykit/.github/actions/addon-list@main
         with:
           node-version: 24
-          build: node build/client.js && npm test
+          build: node build/client.js && npm ci --ignore-scripts --no-audit --no-fund --prefix "$POLYKIT_DIR" && npm test

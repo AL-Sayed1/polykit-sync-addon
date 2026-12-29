@@ -1,0 +1,48 @@
+name: Build to try
+
+# Makes the addon as a release would, with its Google sign-in, and keeps the file with this run. Releases nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      polykit:
+        description: The branch of PolyKit to test with
+        default: v4.4.0
+  push:
+    paths: ['.github/workflows/try.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      POLYKIT_DIR: ${{ github.workspace }}/polykit
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: addon
+      - uses: actions/checkout@v4
+        with:
+          repository: AL-Sayed1/polykit
+          ref: ${{ inputs.polykit || 'v4.4.0' }}
+          path: polykit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix "$POLYKIT_DIR" && npm test --prefix addon
+      - name: Pack
+        working-directory: addon
+        env:
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          node build/client.js
+          node "$POLYKIT_DIR/ai-skill/skills/polykit-addon/scripts/pkaddon.js" check .
+          node "$POLYKIT_DIR/ai-skill/skills/polykit-addon/scripts/pkaddon.js" pack .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polykit-sync
+          path: addon/dist/*.pkaddon
+          if-no-files-found: error
+          retention-days: 14
