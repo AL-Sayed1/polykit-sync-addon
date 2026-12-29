@@ -322,7 +322,7 @@ it('the other computers’ addons are offered, and only the person gets them', a
   await a.s.connect(); await a.settled();
   await b.s.connect(); await b.settled();
   assert.deepStrictEqual((await b.s.offered()).map((o) => [o.name, o.state, o.on]), [['From a file', 'file', ['Laptop']], ['My Game', 'ready', ['Laptop']], ['Too New', 'none', ['Laptop']]]);
-  assert.deepStrictEqual([b.s.showAddon('my-game').success, b.s.showAddon('from-file').success, b.s.showAddon('never-heard').success], [true, false, false]);
+  assert.deepStrictEqual([(await b.s.showAddon('my-game')).success, (await b.s.showAddon('from-file')).success, (await b.s.showAddon('never-heard')).success], [true, false, false]);
   b.s.hideOffer('too-new');
   b.has.install('my-game');
   assert.deepStrictEqual((await b.s.offered()).map((o) => o.id), ['from-file']);
@@ -418,4 +418,25 @@ it('on an earlier PolyKit 4.4.0 everything that worked goes on, and it says what
   await b.s.connect();
   await b.settled();
   assert.deepStrictEqual(b.me.titles(), ['Lecture']);
+});
+
+it('what they saved comes along when the person gets them, and not without that', async (google) => {
+  const a = await polykit(google, 'Laptop');
+  a.has.install('my-game', '1.0.0', { name: 'My Game' });
+  a.has.write('my-game', 'save.json', '3');
+  a.s.setPart('addons', true);
+  await a.s.connect();
+  await a.settled();
+  const b = await polykit(google, 'Desktop');
+  await b.s.connect();
+  await b.settled();
+  // Installed by itself: the Addons switch is off, and stays off.
+  b.has.install('my-game', '1.0.0');
+  await b.s.wanted('my-game', { first: true });
+  assert.deepStrictEqual([b.has.read('my-game', 'save.json'), b.s.status().parts.addons], [null, false]);
+  b.s.getting(true);
+  assert.strictEqual(b.s.status().parts.addons, false, 'choosing is not getting');
+  await b.s.wanted('my-game', { first: true });
+  assert.deepStrictEqual([b.has.read('my-game', 'save.json'), b.s.status().parts.addons], ['3', true]);
+  b.s.getting(false);
 });

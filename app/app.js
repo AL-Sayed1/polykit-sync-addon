@@ -189,7 +189,12 @@ PolyKitAddons.register('polykit-sync', async (api) => {
   /** PolyKit shows them all with a tick each, asks about a repository once, and installs what stays ticked. */
   async function getAll() {
     const list = await api.invoke('wantedAddons');
-    await api.addons.get(list, { reason: 'You use these on your other computer. What they saved there comes with them.' });
+    await api.invoke('getting', true);
+    try {
+      await api.addons.get(list, { reason: `You use these on your other computer. What they saved there comes with them${status.parts.addons ? '' : ', and the Addons switch goes on here'}.` });
+    } finally {
+      await api.invoke('getting', false);
+    }
     await sendAccounts();
     refreshOffers();
   }

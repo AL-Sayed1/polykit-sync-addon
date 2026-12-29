@@ -79,6 +79,7 @@ exports.activate = (api) => {
     offers: () => s.offered(),
     loadData: () => ({ success: api.addons.loadData() }),
     wantedAddons: () => s.wantedAddons(),
+    getting: (on) => s.getting(on === true),
     showAddon: (id) => s.showAddon(String(id)),
     hideOffer: (id) => s.hideOffer(String(id)),
   };
