@@ -1,7 +1,7 @@
 {
   "id": "polykit-sync",
   "name": "PolyKit Sync",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Keeps your notes, flashcards, tasks, Today page and addons the same on all your computers, through a hidden folder in your own Google Drive.",
   "author": "AL-Sayed1",
   "homepage": "https://github.com/AL-Sayed1/polykit-sync-addon",

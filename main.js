@@ -66,15 +66,19 @@ exports.activate = (api) => {
     answer: (code, choice) => s.answer(String(code), choice),
     setPart: (part, on) => s.setPart(String(part), on === true),
     setAddon: (id, on) => s.setAddon(String(id), on === true),
-    useKept: (id) => s.useKept(String(id)),
+    useKept: (ids) => s.useKept(ids),
     storage: (all) => { s.gotStorage(all); return { success: true }; },
     sync: () => s.sync(),
     rename: (name) => s.rename(name),
     goBack: () => s.goBack(),
     done: (what) => s.done(String(what)),
+    settled: (ids) => s.settled(ids),
+    news: (yes) => s.answerNews(yes === true),
+    accounts: (list) => { s.gotAccounts(list); return { success: true }; },
     dismiss: (id) => s.dismiss(String(id)),
     offers: () => s.offered(),
     loadData: () => ({ success: api.addons.loadData() }),
+    wantedAddons: () => s.wantedAddons(),
     showAddon: (id) => s.showAddon(String(id)),
     hideOffer: (id) => s.hideOffer(String(id)),
   };
@@ -83,7 +87,10 @@ exports.activate = (api) => {
   const own = `addon:${api.id}`;
   const heard = (record) => { if (record?.origin !== own) s.changed(); };
   for (const group of ['notes', 'decks', 'cards', 'tasks', 'reviews', 'progress', 'today', 'timetable']) api[group].onChange(heard);
+  // Newer in PolyKit than PolyKit Sync's first version: an older one goes on without them.
+  for (const group of ['exams', 'documents', 'stars', 'calendars', 'kip', 'preferences']) api[group]?.onChange?.(heard);
   api.addons.onChange(() => s.changed());
+  undo.push(...[api.addons.onUse?.((use) => s.used(use)), api.addons.onWanted?.((id) => s.wanted(id)), api.addons.beforeFirstStart?.((id) => s.wanted(id, { first: true }))].filter((off) => typeof off === 'function'));
   const front = () => s.look();
   app.on?.('browser-window-focus', front);
   undo.push(() => app.removeListener?.('browser-window-focus', front));

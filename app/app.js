@@ -51,7 +51,14 @@ PolyKitAddons.register('polykit-sync', async (api) => {
 
   /* ------------------------------------------------------------ the parts of the page */
 
-  const WORK = { look: 'Checking what changed', get: 'Getting what’s new', write: 'Updating this computer', send: 'Sending what changed', 'send-files': 'Sending pictures and files' };
+  const WORK = { look: 'Checking what changed', get: 'Getting what’s new', write: 'Updating this computer', send: 'Sending what changed', 'send-files': 'Sending pictures and files', 'send-docs': 'Sending documents', 'get-docs': 'Getting documents' };
+  const DOWNLOAD = 'https://al-sayed1.github.io/polykit/';
+  /** Versions of addon data that nobody could join: one question for each addon and computer. */
+  function clashes() {
+    const out = new Map();
+    for (const k of status.kept) if (k.ask) { const id = `${k.key.split('/')[0]}:${k.from}`; if (!out.has(id)) out.set(id, []); out.get(id).push(k); }
+    return [...out.values()];
+  }
   function now() {
     const { phase, progress, syncedAt, message, waiting, unreadable, newerThings } = status;
     if (phase === 'syncing') return ['busy', `${WORK[progress?.what] || 'Syncing'}…${progress?.total > 20 && progress.done ? ` ${progress.done} of ${progress.total}` : ''}`];
@@ -62,12 +69,20 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     if (phase === 'ask') return ['ask', status.ask?.code === 'combine' ? 'Connected. Choose how to start.' : 'PolyKit Sync has a question for you.'];
     if (message) return [['offline', 'busy'].includes(phase) ? 'wait' : 'stop', message];
     if (unreadable) return ['stop', `${plural(unreadable, 'item')} here can’t be read, so ${unreadable === 1 ? 'it isn’t' : 'they aren’t'} synced. Nothing was changed.`];
-    const base = syncedAt ? `Synced ${when(syncedAt)}.` : 'Connected.';
+    const [clash] = clashes();
+    if (clash) return ['ask', `Two versions of ${clash[0].title}. Choose which one to go on with.`];
+    // What is not done yet, and why.
+    const rest = [
+      ...status.addons.filter((a) => a.on && a.arriving).map((a) => (a.open ? `New data for ${a.name} goes in when you close it.` : `New data for ${a.name} goes in when PolyKit next opens.`)),
+      status.pdfs?.full ? `Your Google Drive is full, so ${plural(status.pdfs.waiting, 'document')} can’t be copied. Everything else syncs.` : status.pdfs?.waiting ? `${plural(status.pdfs.waiting, 'document')} still to send.` : '',
+    ].filter(Boolean);
+    const base = [!syncedAt ? 'Connected.' : status.unsent ? 'Sending what changed in a moment.' : rest.length ? `Synced ${when(syncedAt)}.` : `Everything is up to date. Checked ${when(syncedAt)}.`, ...rest].join(' ');
     if (newerThings) return ['ok', `${base} Another computer has a newer PolyKit Sync that adds things this one doesn’t show yet.`];
     return ['ok', waiting ? `${base} ${plural(waiting, 'item')} will follow in a moment.` : base];
   }
 
-  const first = { how: 'combine', today: 'there', timetable: 'there', addons: 'there' }; // the choices of the first sync
+  const CHOICES = ['today', 'timetable', 'settings', 'addons'];
+  const first = { how: 'combine', ...Object.fromEntries(CHOICES.map((k) => [k, 'there'])) }; // the choices of the first sync
   /** The first time: what each side has, the two ways to go on, and what syncs, all before anything is copied. */
   function guide() {
     const { ask } = status;
@@ -85,10 +100,11 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     const picks = first.how !== 'combine' ? [] : [
       ask.choose.today && pick('today', 'Today page', 'Its layout and sticky notes.'),
       ask.choose.timetable && pick('timetable', 'Timetable', 'The one you typed.'),
+      ask.choose.settings && pick('settings', 'PolyKit’s settings and theme', 'Where the two differ.'),
       ask.choose.addons.length > 0 && pick('addons', 'Addon settings and data', `For ${listOf(ask.choose.addons)}.`),
     ].filter(Boolean);
     const addonsHere = status.addons.length;
-    const answer = { how: first.how, ...Object.fromEntries(['today', 'timetable', 'addons'].map((k) => [k, first[k]])) };
+    const answer = { how: first.how, ...Object.fromEntries(CHOICES.map((k) => [k, first[k]])) };
     return el('div', { class: 'pk-sync-guide', role: 'group', 'aria-label': 'Set up syncing' },
       el('div', { class: 'pk-sync-sides' },
         side(Other, ask.computers.length === 1 ? `Synced ${when(one.at)}` : 'In your Google Drive', ask.there, ask.addonsThere.length ? plural(ask.addonsThere.length, 'addon') : ''),
@@ -121,13 +137,29 @@ PolyKitAddons.register('polykit-sync', async (api) => {
   const PARTS = [
     ['notes', 'Notes and journal', 'With their pictures, files and the questions inside them.'],
     ['cards', 'Flashcards and progress', 'Decks, what you know so far, and your review history. For cards made from notes, keep notes on too.'],
+    ['exams', 'Practice exam results', 'The latest ones of every deck.'],
+    ['reader', 'Documents and highlights', 'What you read in PolyKit: the files, your highlights and the page you are on.'],
     ['tasks', 'Tasks', 'With their dates, steps, reminders and links.'],
+    ['starred', 'Starred assignments', ''],
+    ['calendars', 'Imported calendars', 'With their links. A private calendar link works like a key: whoever has it can read that calendar.'],
     ['today', 'Today page and timetable', 'Your layout, sticky notes, AI widgets and the timetable you typed.'],
-    ['addons', 'Addons', 'Which addons you have and everything they save. That can include grades, a username or other people’s names. Saved sign-ins stay here.'],
+    ['kip', 'Kip', 'Level, XP and looks. What Kip earns on each computer adds up.'],
+    ['settings', 'PolyKit’s settings, theme and shortcuts', 'What belongs to one computer stays there, such as zoom, folders and AI access.'],
+    ['addons', 'Addons', 'Which addons you have and everything they save, such as progress in a game. That can include grades, a username or other people’s names. Saved sign-ins stay here.'],
   ];
+  const nameOf = { exams: 'practice exam results', reader: 'documents and highlights', starred: 'starred assignments', calendars: 'imported calendars', kip: 'Kip’s level and looks', settings: 'PolyKit’s settings and theme' };
   function parts() {
-    return el('div', { class: 'settings-group' }, PARTS.map(([id, title, text]) => row(title, text, toggle(title, status.parts[id], (on) => api.invoke('setPart', id, on), `part-${id}`))),
-      status.parts.addons ? addonSwitches() : null);
+    const lacks = PARTS.map(([id]) => id).filter((id) => !status.can.includes(id)).map((id) => nameOf[id]);
+    return el('div', { class: 'settings-group' }, PARTS.filter(([id]) => status.can.includes(id)).map(([id, title, text]) => row(title, text, toggle(title, status.parts[id], (on) => api.invoke('setPart', id, on), `part-${id}`))),
+      status.parts.addons ? addonSwitches() : null,
+      lacks.length || !status.joins ? row('Your PolyKit can’t do all of this yet', `Download PolyKit once more and install it over this one. It then also syncs ${listOf([...lacks, 'progress you make in a game on two computers'])}.`, el('a', { class: 'btn btn-sm', href: DOWNLOAD, target: '_blank', rel: 'noreferrer', 'data-press': 'download' }, 'Download')) : null);
+  }
+  /** Somebody who was connected before these existed hears of them before they start. */
+  function news() {
+    if (!status.news.length) return null;
+    return el('div', { class: 'pk-sync-ask', role: 'group', 'aria-label': 'New in PolyKit Sync' }, el('div', { class: 'pk-sync-name' }, 'PolyKit Sync can do more now'),
+      el('p', {}, `It can also sync your ${listOf(status.news.map((id) => nameOf[id]))}.${status.news.includes('calendars') ? ' A private calendar link works like a key, so it goes into your Drive only if you want that.' : ''}${status.can.includes('settings') ? ' There is a switch for PolyKit’s settings and theme too, which is off.' : ''} Every switch is below.`),
+      el('div', { class: 'wrap-flex' }, button('Sync These Too', 'news-yes', act('news-yes', 'news', true), 'btn-primary'), button('Not Now', 'news-no', act('news-no', 'news', false))));
   }
   const syncs = (title) => el('section', { class: 'pk-sync-part' }, el('h3', {}, title), parts());
   function addonSwitches() {
@@ -136,30 +168,57 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       const notes = [
         a.on && a.needs && `Waits here until the addon is updated to ${a.needs}.`,
         a.on && a.left && `${plural(a.left, 'large file')} ${a.left === 1 ? 'stays' : 'stay'} on this computer.`,
-        a.on && a.arriving && 'New data goes in place when PolyKit next starts.',
+        a.on && a.arriving && (a.open ? 'New data goes in when you close it.' : 'New data goes in when PolyKit next opens.'),
       ].filter(Boolean).join(' ');
-      return row(a.name, notes, a.on && a.arriving ? button('Use It Now', `reload-${a.id}`, () => api.invoke('loadData')) : null, toggle(`Sync ${a.name}`, a.on, (on) => api.invoke('setAddon', a.id, on), `addon-${a.id}`));
+      return row(a.name, notes, a.on && a.arriving && !a.open ? button('Use It Now', `reload-${a.id}`, () => api.invoke('loadData')) : null, toggle(`Sync ${a.name}`, a.on, (on) => api.invoke('setAddon', a.id, on), `addon-${a.id}`));
     }));
   }
 
   function offered() {
     if (!offers.length) return null;
-    const TEXT = { ready: '', none: 'No version runs on this PolyKit yet.', file: 'It was installed from a file, so install that file here.', unknown: 'The Addon Store can’t be reached right now.' };
-    return el('section', { class: 'pk-sync-part' }, el('h3', {}, 'On your other computers'), el('div', { class: 'settings-group' }, offers.map((o) => {
+    const TEXT = { ready: '', none: 'No version runs on this PolyKit yet.', file: 'No store has it: it was installed from a file. Get asks you for that file.', unknown: 'The Addon Store can’t be reached right now.' };
+    return el('section', { class: 'pk-sync-part' }, el('div', { class: 'pk-sync-head' }, el('h3', {}, 'On your other computers'), api.addons?.get ? button(offers.length > 1 ? `Get All ${offers.length}` : 'Get', 'get-all', getAll, 'btn-primary') : null), el('div', { class: 'settings-group' }, offers.map((o) => {
       const r = row(o.name, [`On ${listOf(o.on)}.`, TEXT[o.state]].filter(Boolean).join(' '),
-        o.state === 'ready' ? button('View in Store', `get-${o.id}`, act(`get-${o.id}`, 'showAddon', o.id), 'btn-primary') : null,
+        o.state === 'ready' ? button('View in Store', `get-${o.id}`, act(`get-${o.id}`, 'showAddon', o.id), api.addons?.get ? '' : 'btn-primary') : null,
         button('Hide', `hide-${o.id}`, async () => { await api.invoke('hideOffer', o.id); refreshOffers(); }));
       if (/^data:image\/png;base64,/.test(o.logo || '')) r.firstChild.prepend(el('img', { src: o.logo, alt: '', class: 'pk-sync-logo' }));
       return r;
     })));
   }
 
+  /** PolyKit shows them all with a tick each, asks about a repository once, and installs what stays ticked. */
+  async function getAll() {
+    const list = await api.invoke('wantedAddons');
+    await api.addons.get(list, { reason: 'You use these on your other computer. What they saved there comes with them.' });
+    await sendAccounts();
+    refreshOffers();
+  }
+  function signIns() {
+    if (!status.signIns.length) return null;
+    return el('section', { class: 'pk-sync-part' }, el('h3', {}, 'Still to sign in'), el('div', { class: 'settings-group' }, status.signIns.map((a) => row(a.label, `You are signed in on ${listOf(a.on)}. Passwords never sync.`,
+      api.accounts?.open ? button('Sign In', `sign-${a.key}`, async () => { await api.accounts.open(a.key); await sendAccounts(); }, 'btn-primary') : null,
+      button('Hide', `hide-${a.key}`, async () => { await api.invoke('hideOffer', `account:${a.key}`); })))));
+  }
+
+  function clash() {
+    return clashes().map((list) => {
+      const [k] = list;
+      const ids = list.map((x) => x.id);
+      const said = (i) => list.map((x) => x.about?.[i]).filter(Boolean).join(', ');
+      const side = (name, at, about, label, press, call) => row(name === status.name ? `${name} (this computer)` : name || 'Another computer', [at && `Saved ${when(at)}.`, about && `${about}.`].filter(Boolean).join(' '), button(label, press, act(press, call, ids)));
+      return el('div', { class: 'pk-sync-ask', role: 'group', 'aria-label': `Two versions of ${k.title}` }, el('div', { class: 'pk-sync-name' }, `Two versions of ${k.title}`),
+        el('p', {}, 'It was used on both computers before they could sync, and it doesn’t say how to put the two together. The one you don’t pick stays here for 30 days.'),
+        el('div', { class: 'settings-group' }, side(k.other, k.otherAt, said(1), 'Keep This One', `keep-${k.id}`, 'settled'), side(k.from, k.at, said(0), 'Use This One', `use-${k.id}`, 'useKept')));
+    });
+  }
+
   const KINDS = { page: 'Note', note: 'Note title', notebook: 'Notebook title', deck: 'Deck', card: 'Card', task: 'Task', 'sticky note': 'Sticky note', timetable: 'Timetable', addon: 'Addon data' };
   function setAside() {
-    if (!status.kept.length) return null;
-    return fold('kept', `Set aside for you (${status.kept.length})`,
+    const list = status.kept.filter((k) => !k.ask);
+    if (!list.length) return null;
+    return fold('kept', `Set aside for you (${list.length})`,
       el('p', { class: 'pk-sync-text' }, 'When the same thing was changed on two computers and only one version could stay, the other one is kept here for 30 days.'),
-      el('div', { class: 'settings-group' }, status.kept.map((k) => el('div', { class: 'pk-sync-kept' },
+      el('div', { class: 'settings-group' }, list.map((k) => el('div', { class: 'pk-sync-kept' },
         row(`${KINDS[k.what] || 'Text'}${k.title ? `: ${k.title}` : ''}`, `${k.what === 'addon' ? `${k.key.replace(/^ad:[^/]+\/[fsp]\//, '')}, as it was` : 'As it was'}${k.from ? ` on ${k.from}` : ''}.`,
           k.what === 'addon' ? button('Use This One', `use-${k.id}`, act(`use-${k.id}`, 'useKept', k.id)) : button('Copy', `copy-${k.id}`, async () => { await navigator.clipboard.writeText(k.text); api.toast('Copied.'); }),
           button('Dismiss', `drop-${k.id}`, () => api.invoke('dismiss', k.id))),
@@ -190,7 +249,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       status.computers.map((c) => row(c.name, `Last synced ${when(c.at)}.`))));
   }
 
-  const NOT = ['Passwords and other saved sign-ins: sign in to Moodle, Canvas or your portal once on each computer', 'PolyKit’s own settings, theme and shortcuts', 'Highlights and documents in the document reader', 'Practice exam results', 'Kip’s level and looks', 'Imported calendars and starred assignments'];
+  const NOT = ['Passwords and other saved sign-ins. Sign in to Moodle, Canvas or your portal once on each computer.', 'What belongs to one computer: zoom, starting with the computer, updates, folders, sounds, and access for AI apps.', 'What can be fetched again, such as course pages and grades from Moodle.'];
   const notSynced = () => fold('not', 'What doesn’t sync', el('ul', { class: 'pk-sync-text' }, NOT.map((t) => el('li', {}, t))));
 
   async function disconnect() {
@@ -216,7 +275,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     if (!status.connected) {
       const connecting = status.phase === 'connecting';
       return [
-        card(el('p', { class: 'pk-sync-lead' }, 'Keep your notes, flashcards, tasks and Today page the same on all your computers, through a hidden folder in your own Google Drive.'),
+        card(el('p', { class: 'pk-sync-lead' }, 'Keep your notes, flashcards, tasks, Today page, Kip and addons the same on all your computers, through a hidden folder in your own Google Drive.'),
         status.phase ? line : null,
         el('div', { class: 'wrap-flex' }, connecting
           ? button('Cancel', 'cancel', () => api.invoke('cancel'), '', { disabled: false })
@@ -232,9 +291,12 @@ PolyKitAddons.register('polykit-sync', async (api) => {
         ['signed-out', 'setup'].includes(status.phase)
           ? button('Connect Again', 'connect', connect, 'btn-primary')
           : status.phase === 'ask' ? null : button('Sync Now', 'sync', act('sync', 'sync'), '', { disabled: Boolean(pressed) || ['syncing', 'leaving', 'deleting'].includes(status.phase) }))),
+      ...clash(),
+      news(),
       ...after(),
-      setAside(),
       offered(),
+      signIns(),
+      setAside(),
       syncs('What syncs'),
       notSynced(),
       computers(),
@@ -269,7 +331,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     if (!busy) busySince = 0;
     else if (!busySince) { busySince = Date.now(); setTimeout(look, 1000); }
     // Most rounds take less than a second: a ring that flashes every time would only distract.
-    const badge = NEEDS.includes(phase) ? 'attention' : busy && Date.now() - busySince >= 1000 ? 'busy' : '';
+    const badge = NEEDS.includes(phase) || (phase === 'ok' && clashes().length) ? 'attention' : busy && Date.now() - busySince >= 1000 ? 'busy' : '';
     const [, text] = now();
     const next = { badge, icon: icon(phase === 'offline' ? 'off' : 'cloud'), description: phase === 'offline' ? 'Offline. Your work is safe here and syncs when you’re back.' : text };
     if (JSON.stringify(next) !== shown) { shown = JSON.stringify(next); cloud.update(next); }
@@ -307,8 +369,11 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       if (!m || m[1] === api.id) continue;
       try { (all[m[1]] ||= {})[m[2]] = JSON.parse(localStorage.getItem(m[0])); } catch { /* not PolyKit's */ }
     }
+    sendAccounts();
     return api.invoke('storage', all);
   };
+  /** Which accounts are signed in here: their names in Settings, so another computer can say what is left to sign in. */
+  const sendAccounts = () => api.invoke('accounts', (api.accounts?.list?.() || []).filter((a) => typeof a.connected === 'boolean').map(({ key, addonId, id, label, connected }) => ({ key, addonId, id, label, connected })));
   api.on('storage:ask', sendStorage);
 
   api.help.addPages([{

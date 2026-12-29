@@ -20,8 +20,8 @@ const it = (name, fn) => test(name, { skip }, async () => {
 const wait = async (test_, ms = 5000) => { const end = Date.now() + ms; for (;;) { const v = await test_(); if (v) return v; if (Date.now() > end) throw new Error(`never: ${test_}`); await new Promise((r) => { setTimeout(r, 10); }); } };
 
 /** A PolyKit with the addon in it. */
-async function polykit(google, name, { dir, openBrowser = browse, client = {} } = {}) {
-  const c = await computer(google, name, { dir });
+async function polykit(google, name, { dir, openBrowser = browse, client = {}, older = false } = {}) {
+  const c = await computer(google, name, { dir, older });
   const dataDir = path.join(c.dir, 'addon-data', 'polykit-sync');
   const secrets = new Map(dir ? JSON.parse(fs.readFileSync(path.join(c.dir, 'secrets.json'), 'utf8')) : []);
   const settingsFile = path.join(c.dir, 'sync-settings.json');
@@ -330,4 +330,92 @@ it('the other computers’ addons are offered, and only the person gets them', a
   a.has.remove('my-game');
   await a.syncs(); await b.syncs();
   assert.ok(b.has && b.api.addons.installed().some((x) => x.id === 'my-game' && x.on));
+});
+
+it('somebody who was connected before hears of what is new first, and it starts when they want it', async (google) => {
+  const a = await polykit(google, 'Laptop');
+  await a.s.connect();
+  await a.settled();
+  assert.deepStrictEqual([a.s.status().news, a.s.status().parts.kip, a.s.status().parts.settings], [[], true, false], 'whoever connects now sees every switch');
+  // As 0.9.0 left it.
+  a.api.settings.set({ connected: true, account: google.email, parts: { cards: false } });
+  assert.deepStrictEqual(a.s.status().news, ['exams', 'reader', 'starred', 'calendars', 'kip']);
+  assert.deepStrictEqual(['kip', 'starred', 'notes', 'cards'].map((p) => a.s.status().parts[p]), [false, false, true, false]);
+  await a.other.stars.set('moodle:1@s.1', true);
+  await a.syncs();
+  const inCopy = () => { const zlib = require('node:zlib'); return [...google.files.values()].map((f) => { try { return zlib.gunzipSync(f.bytes).toString(); } catch { return ''; } }).join(); };
+  assert.ok(!inCopy().includes('star:'));
+  a.s.answerNews(true);
+  assert.deepStrictEqual([a.s.status().news, a.s.status().parts.kip, a.s.status().parts.cards], [[], true, false]);
+  await a.syncs();
+  assert.ok(inCopy().includes('star:moodle:1@s.1'));
+  const b = await polykit(google, 'Desktop');
+  b.api.settings.set({ connected: true, account: google.email });
+  b.s.setPart('starred', true); // decided by hand
+  b.s.answerNews(false);
+  assert.deepStrictEqual([b.s.status().news, b.s.status().parts.kip, b.s.status().parts.starred, b.s.status().parts.notes], [[], false, true, true]);
+});
+
+it('a game that opens gets what is newest, and what was done goes out right after it closes', async (google) => {
+  const a = await polykit(google, 'Laptop');
+  const b = await polykit(google, 'Desktop');
+  for (const c of [a, b]) {
+    c.has.install('my-game', '1.0.0', { name: 'My Game' });
+    c.s.setPart('addons', true);
+    await c.s.connect();
+    await c.settled();
+  }
+  a.has.write('my-game', 'save.json', '{"level":3}');
+  a.s.used({ id: 'my-game', open: false });
+  await wait(() => a.s.status().unsent === false && google.files.size >= 3);
+  await a.settled();
+  await new Promise((r) => { setTimeout(r, 3100); }); // the last round is a while ago
+  await b.s.wanted('my-game');
+  assert.strictEqual(b.has.read('my-game', 'save.json'), '{"level":3}');
+  // Not one that is left out, and never for long without the internet.
+  b.s.setAddon('my-game', false);
+  await b.settled();
+  const n = google.log.length;
+  b.s.used({ id: 'my-game', open: false });
+  await b.s.wanted('my-game');
+  assert.strictEqual(google.log.length, n);
+  // A game that was played until PolyKit closed: nobody told, and it is sent all the same.
+  a.has.write('my-game', 'save.json', '{"level":4}');
+  await a.s.stop();
+  b.s.setAddon('my-game', true);
+  await b.syncs();
+  assert.strictEqual(b.has.read('my-game', 'save.json'), '{"level":4}');
+});
+
+it('which accounts are left to sign in, and nothing of the sign-in', async (google) => {
+  const a = await polykit(google, 'Laptop');
+  const b = await polykit(google, 'Desktop');
+  for (const c of [a, b]) {
+    c.has.install('moodle', '1.2.1', { name: 'Moodle' });
+    c.s.setPart('addons', true);
+    await c.s.connect();
+    await c.settled();
+    c.s.gotAccounts([{ key: 'moodle:site', addonId: 'moodle', id: 'site', label: 'Moodle', connected: c === a, token: 'SECRET' }, { key: 'canvas:site', addonId: 'canvas', id: 'site', label: 'Canvas', connected: c === a }]);
+  }
+  await a.syncs();
+  await b.syncs();
+  assert.deepStrictEqual(b.s.status().signIns, [{ key: 'moodle:site', label: 'Moodle', on: ['Laptop'] }], 'only for an addon that is here');
+  assert.deepStrictEqual(a.s.status().signIns, []);
+  const zlib = require('node:zlib');
+  assert.ok(![...google.files.values()].some((f) => { try { return zlib.gunzipSync(f.bytes).toString().includes('SECRET'); } catch { return false; } }));
+  b.s.gotAccounts([{ key: 'moodle:site', addonId: 'moodle', id: 'site', label: 'Moodle', connected: true }]);
+  assert.deepStrictEqual(b.s.status().signIns, []);
+});
+
+it('on an earlier PolyKit 4.4.0 everything that worked goes on, and it says what is missing', async (google) => {
+  const a = await polykit(google, 'Laptop', { older: true });
+  a.me.page('Lecture', 'words');
+  await a.s.connect();
+  await a.settled();
+  const s = a.s.status();
+  assert.deepStrictEqual([s.phase, s.can, s.joins, s.news], ['ok', ['notes', 'cards', 'tasks', 'today', 'addons'], false, []]);
+  const b = await polykit(google, 'Desktop');
+  await b.s.connect();
+  await b.settled();
+  assert.deepStrictEqual(b.me.titles(), ['Lecture']);
 });
