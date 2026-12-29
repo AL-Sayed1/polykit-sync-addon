@@ -220,7 +220,7 @@ it('one name for two things: two courses, other dates, other notes or another ti
 
 /* What a task holds since PolyKit 4.4: a day to do it, reminders, links and the coursework it stands for. */
 const plans = real && typeof require(`${ROOT}/src/services/todoStore`).createTodoStore === 'function' && require('node:fs').existsSync(`${ROOT}/src/shared/taskPlan.js`);
-const work = (id, more = {}) => ({ provider: 'moodle', kind: 'assignments', id, title: 'Essay', due: 1799000000, status: 'pending', ...more });
+const works = (id, more = {}) => ({ provider: 'moodle', kind: 'assignments', id, title: 'Essay', due: 1799000000, status: 'pending', ...more });
 const planned = (name, fn) => test(name, { skip: plans ? skip : 'needs the tasks of PolyKit 4.4' }, async () => {
   const google = await startGoogle();
   try { await fn(google); } finally { await google.close(); }
@@ -229,8 +229,8 @@ const planned = (name, fn) => test(name, { skip: plans ? skip : 'needs the tasks
 planned('coursework made a task on both computers is one task with what each of them added', async (google) => {
   const [laptop, pc] = [await computer(google, 'Laptop'), await computer(google, 'PC')];
   const page = laptop.me.page('Sources', 'Books');
-  laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-03', coursework: work('5'), planDate: '2027-01-01', reminders: [{ daysBefore: 1, time: '18:00' }], links: [{ kind: 'page', id: page, title: 'Sources' }] });
-  pc.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-03', coursework: work('5'), notes: 'Ask Sara', reminders: [{ daysBefore: 1, time: '18:00' }, { at: '2027-01-02T08:00' }], links: [{ kind: 'web', url: 'https://example.org/', title: 'Example' }], steps: [{ text: 'Plan' }] });
+  laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-03', coursework: works('5'), planDate: '2027-01-01', reminders: [{ daysBefore: 1, time: '18:00' }], links: [{ kind: 'page', id: page, title: 'Sources' }] });
+  pc.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-03', coursework: works('5'), notes: 'Ask Sara', reminders: [{ daysBefore: 1, time: '18:00' }, { at: '2027-01-02T08:00' }], links: [{ kind: 'web', url: 'https://example.org/', title: 'Example' }], steps: [{ text: 'Plan' }] });
   await laptop.sync();
   await pc.syncAnswering({ combine: { how: 'combine' } });
   await settle(laptop, pc);
@@ -256,8 +256,8 @@ planned('coursework made a task on both computers is one task with what each of 
 
 planned('two schools with one number for different coursework: both tasks stay', async (google) => {
   const [laptop, pc] = [await computer(google, 'Laptop'), await computer(google, 'PC')];
-  laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-03', coursework: work('5'), notes: 'About trains' });
-  pc.me.tasks.createTodo({ title: 'Lab report', dueDate: '2027-02-03', coursework: work('5', { title: 'Lab report', due: 1801000000 }), notes: 'Salt' });
+  laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-03', coursework: works('5'), notes: 'About trains' });
+  pc.me.tasks.createTodo({ title: 'Lab report', dueDate: '2027-02-03', coursework: works('5', { title: 'Lab report', due: 1801000000 }), notes: 'Salt' });
   await laptop.sync();
   await pc.syncAnswering({ combine: { how: 'combine' } });
   await settle(laptop, pc);
@@ -265,11 +265,61 @@ planned('two schools with one number for different coursework: both tasks stay',
   assert.deepStrictEqual(pc.me.tasks.listTodos().map((t) => `${t.title}: ${t.notes}`).sort(), ['Essay: About trains', 'Lab report: Salt']);
 });
 
+planned('one school and two accounts: one task; two schools that both say who they are: two', async (google) => {
+  for (const [other, count] of [['aaaaaaaa.22222222', 1], ['bbbbbbbb.11111111', 2]]) {
+    const { merge } = require('../lib/merge');
+    const { plan } = require('../lib/first');
+    const [mine, theirs] = ['aaaaaaaa.11111111', other].map((account) => ({ title: 'Essay', dueDate: '2027-01-03', coursework: works('5', { account, asOf: account === other ? 1 : 2 }) }));
+    const res = plan({ mine: new Map([['task:todo_cw_1', mine]]), theirs: new Map([['task:todo_cw_2', theirs]]) });
+    assert.strictEqual(res.items.get('task:todo_cw_1') === null ? 1 : 2, count);
+    if (count === 1) assert.strictEqual(res.items.get('task:todo_cw_2')?.coursework.account || other, other, 'it stays the task of the account it is named after');
+    assert.strictEqual(merge('task:todo_cw_1', null, mine, theirs, { from: 'PC' }).extra?.length || 0, count - 1);
+  }
+  await google; // nothing to ask it
+});
+
+planned('a reminder given on one computer is given, and what was taken away stays away when both changed the task', async (google) => {
+  const [laptop, pc] = [await computer(google, 'Laptop'), await computer(google, 'PC')];
+  const { todo: { id } } = laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-09', dueTime: '09:00', planDate: '2027-01-05', reminders: [{ at: '2027-01-02T18:00' }] });
+  await laptop.sync();
+  await pc.sync();
+  const one = (c) => c.me.tasks.listTodos()[0];
+  laptop.me.tasks.updateTodo(id, { reminded: '2027-01-02T18:00', notes: 'Trains' });
+  pc.me.tasks.updateTodo(id, { reminded: '2027-01-02T08:00', planDate: '', dueTime: '' });
+  await settle(laptop, pc);
+  alike(laptop, pc);
+  assert.deepStrictEqual([one(pc).reminded, one(pc).notes, one(pc).planDate, one(pc).dueTime || ''], ['2027-01-02T18:00', 'Trains', undefined, '']);
+  laptop.me.tasks.updateTodo(id, { reminded: null });
+  await settle(laptop, pc);
+  assert.strictEqual(one(pc).reminded, undefined);
+});
+
+planned('work handed in, given back and renamed on two computers at once: what the course said last holds', async (google) => {
+  for (const [late, done] of [['submitted', true], ['pending', false]]) {
+    google.files.clear();
+    const [laptop, pc] = [await computer(google, 'Laptop'), await computer(google, 'PC')];
+    const early = late === 'pending' ? 'submitted' : 'pending';
+    const { todo: { id } } = laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-09', coursework: works('5', { status: late, asOf: 10 }), completed: done });
+    await laptop.sync();
+    await pc.syncAnswering({ combine: { how: 'combine' }, 'many-deleted': 'delete' });
+    const hears = (c, status, asOf, title) => c.me.tasks.updateTodo(id, { title, completed: status === 'submitted', coursework: works('5', { status, asOf, title }) });
+    hears(laptop, early, 20, 'Essay!');
+    hears(pc, late, 30, 'Essay!!');
+    pc.me.tasks.updateTodo(id, { notes: 'mine' });
+    await settle(laptop, pc);
+    alike(laptop, pc);
+    const t = laptop.me.tasks.listTodos().find((x) => x.id === id);
+    assert.deepStrictEqual([t.completed, t.title, t.coursework.status, t.coursework.title, t.notes], [done, 'Essay!!', late, 'Essay!!', 'mine']);
+    laptop.me.tasks.deleteTodo(id);
+    await settle(laptop, pc);
+  }
+});
+
 planned('more reminders than PolyKit takes: the ones too many are told about, and nothing gets stuck', async (google) => {
   const [laptop, pc] = [await computer(google, 'Laptop'), await computer(google, 'PC')];
   const at = (day) => [1, 2, 3].map((h) => ({ at: `2027-01-0${day}T0${h}:00` }));
-  laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-09', coursework: work('5'), reminders: at(1) });
-  pc.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-09', coursework: work('5'), reminders: at(2) });
+  laptop.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-09', coursework: works('5'), reminders: at(1) });
+  pc.me.tasks.createTodo({ title: 'Essay', dueDate: '2027-01-09', coursework: works('5'), reminders: at(2) });
   await laptop.sync();
   await pc.syncAnswering({ combine: { how: 'combine' } });
   await settle(laptop, pc);
