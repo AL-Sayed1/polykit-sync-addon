@@ -60,12 +60,12 @@ function polykit(dir, { older = false, platform = 'win32' } = {}) {
     dir: path.join(dir, 'addons', '.arriving'),
     fileOf: dataFile,
     settings: { get: (id) => { const { secrets: _s, ...rest } = config().addons?.[id] || {}; return rest; }, set: (id, v) => { const c = config(); c.addons = { ...c.addons, [id]: { ...v, secrets: c.addons?.[id]?.secrets } }; fs.writeFileSync(configFile, JSON.stringify(c)); } },
-    sendStorage: (id, values) => { arrive({ [id]: values }, ls); return true; },
+    sendStorage: (id, values) => { arrivals.storagePlaced?.(arrive({ [id]: values }, ls)); return true; },
   });
   const addonsApi = {
     installed: () => [...addons].map(([id, a]) => ({ id, name: a.name || id, version: a.version, on: a.on !== false, error: '', repository: a.repository ?? 'official' })),
     putData: (id, change) => arrivals.put(id, change, { running: true, onArrive: how === 'busy' ? () => false : null, pause: how === 'stops' ? async (fn) => fn() : null }),
-    ...(older ? {} : { joinData: (id, items) => src('main/addonJoin').joinData(joins.get(id) || dir, items), inUse: (id) => using.has(id) }),
+    ...(older ? {} : { placed: arrivals.placed, joinData: (id, items) => src('main/addonJoin').joinData(joins.get(id) || dir, items), inUse: (id) => using.has(id) }),
   };
   const storage = () => { const out = {}; for (const [k, v] of Object.entries(page)) { const [, id, key] = /^pk-addon:([^:]+):(.*)$/.exec(k); (out[id] ||= {})[key] = JSON.parse(v); } return out; };
   const has = {
@@ -80,7 +80,7 @@ function polykit(dir, { older = false, platform = 'win32' } = {}) {
     kept: (id) => storage()[id] || {},
     are: (next) => { how = next; },
     /** The window loads again: what waited goes in place before any addon runs. */
-    reload: () => { for (const id of arrivals.ids()) arrivals.settle(id); arrive(arrivals.takeStorage(), ls); },
+    reload: () => { for (const id of arrivals.ids()) arrivals.settle(id); arrivals.storagePlaced?.(arrive(arrivals.takeStorage(), ls)); },
     storage,
     /** The addon says how its data is joined: the text of its join.js, or a folder that has one. */
     joins: (id, what) => { const folder = fs.existsSync(what) ? what : path.join(dir, 'addons', id); if (folder !== what) { fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, 'join.js'), what); } joins.set(id, folder); },
