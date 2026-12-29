@@ -176,6 +176,7 @@ function contents(c, { also = () => true } = {}) {
     if (isUsual(key, value)) continue;
     if (key.startsWith('doc:')) delete value.file; // the PDF comes later
     if (key === 'kip:earned') { delete value.table.celebrated; if (!Object.keys(value.table).length) continue; }
+    if (key.startsWith('exam:')) { out[key] = c.engine.valueOf(c.engine.state().items[key]?.h) || value; continue; } // cards that are gone keep the name everybody knew
     if (key.startsWith('set:shortcut.')) delete value.everywhere;
     out[key] = value;
   }

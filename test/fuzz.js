@@ -3,6 +3,7 @@
 // Several computers, random work on each, the internet failing at random, PolyKit closed in the middle of things.
 // In the end every computer must hold the same, and nothing anybody wrote may be gone unless somebody removed it.
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const { startGoogle } = require('./google');
 const { computer, contents, settle } = require('./computers');
 const { canonical } = require('../lib/util');
@@ -24,6 +25,13 @@ const PDF = (n) => Buffer.from(`%PDF-1.4 document ${n}`);
 /** `released`: the last computer runs this version of PolyKit Sync on the PolyKit of its day, and knows less. */
 async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = '', log = () => {} } = {}) {
   const r = random(seed);
+  // Ids too, so a seed gives the same story every time.
+  const ids = random(seed + 7919);
+  const { randomBytes, randomUUID } = crypto;
+  const mathRandom = Math.random;
+  crypto.randomBytes = (n, cb) => { const b = Buffer.from(Array.from({ length: n }, () => ids.int(256))); return cb ? cb(null, b) : b; };
+  crypto.randomUUID = () => { const h = crypto.randomBytes(16).toString('hex'); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`; };
+  Math.random = ids.next;
   const google = await startGoogle();
   const computers = [];
   const removed = new Set(); // words somebody saw and removed
@@ -186,6 +194,8 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = ''
     for (const c of computers) assert.deepStrictEqual(Object.values(c.engine.state().items).filter((x) => x.w), [], 'nothing waits');
     return { items: Object.keys(all[0]).length, requests: google.log.length };
   } finally {
+    Object.assign(crypto, { randomBytes, randomUUID });
+    Math.random = mathRandom;
     await google.close();
   }
 }
