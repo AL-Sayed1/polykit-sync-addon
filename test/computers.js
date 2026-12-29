@@ -65,7 +65,7 @@ function polykit(dir) {
 }
 
 /** A computer signed in to `google`. `clock` moves its clock (ms). */
-async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-sync-')), token } = {}) {
+async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-sync-')), token, parts = {} } = {}) {
   const pk = polykit(dir);
   let refresh = token;
   if (!refresh) {
@@ -75,8 +75,8 @@ async function computer(google, name, { dir = fs.mkdtempSync(path.join(os.tmpdir
   const { createTokens } = require('../lib/oauth');
   const tokens = createTokens(google.client, { load: () => refresh });
   const drive = createDrive({ baseUrl: google.url, tokens, sleep: async () => {} });
-  const start = () => createEngine({ api: pk.api, copy: createCopy(drive), store: createStore(path.join(dir, 'addon-data')), deviceName: name, log: (...a) => { if (process.env.SHOW_LOG) console.log(name, ...a); } });
-  const c = { name, dir, ...pk, drive, tokens, engine: start() };
+  const start = () => createEngine({ api: pk.api, copy: createCopy(drive), store: createStore(path.join(dir, 'addon-data')), deviceName: name, parts: () => parts, log: (...a) => { if (process.env.SHOW_LOG) console.log(name, ...a); } });
+  const c = { name, dir, parts, ...pk, drive, tokens, engine: start() };
   c.sync = () => c.engine.sync();
   c.restart = () => { c.engine = start(); };
   /** Syncs, giving `answers` ({ combine: true, 'many-deleted': 'delete' }) when asked. */

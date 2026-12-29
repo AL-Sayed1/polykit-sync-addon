@@ -66,7 +66,7 @@ it('nothing leaves this computer that should not: no sign-ins, addresses of feed
   const zlib = require('node:zlib');
   const all = [...google.files.values()].map((f) => zlib.gunzipSync(f.bytes).toString()).join('');
   assert.ok(all.includes('Buy milk'));
-  for (const word of ['SECRET-TOKEN', 'approvedAt', 'refresh', google.email]) assert.ok(!all.includes(word), word);
+  for (const word of ['SECRET-TOKEN', 'approvedAt', ...google.refresh, google.email]) assert.ok(!all.includes(word), word);
   assert.ok(google.log.filter((r) => r.path === '/drive/v3/files' && r.method === 'GET').every((r) => r.query.spaces === 'appDataFolder'));
 });
 
@@ -176,7 +176,7 @@ it('two computers that both have things ask once, then hold both, and nothing do
   fill(b); // the same things typed or imported twice, under other ids
   b.me.page('Only on the desktop', 'D');
   await a.sync();
-  await assert.rejects(b.sync(), (err) => asks('combine')(err) && err.ask.here.notes === 2 && err.ask.there.decks === 3);
+  await assert.rejects(b.sync(), (err) => asks('combine')(err) && (assert.deepStrictEqual([err.ask.here, err.ask.there], [{ notes: 2, days: 1, decks: 2, tasks: 1 }, { notes: 2, days: 1, decks: 2, tasks: 1 }]), true));
   assert.strictEqual(google.names().filter((n) => n.startsWith('head-')).length, 1, 'nothing is sent before the answer');
   await b.syncAnswering({ combine: true });
   await settle(a, b);
