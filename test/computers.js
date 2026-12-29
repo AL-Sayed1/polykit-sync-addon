@@ -144,6 +144,8 @@ function contents(c) {
     if (key.startsWith('prog:') && !Object.keys(value.cards).length) continue;
     // PolyKit makes these with their first card, so one that is empty may be missing elsewhere.
     if (['deck:journal', 'deck:unfiled'].includes(key) && !Object.keys(value.cards).length) continue;
+    // The task of a piece of coursework has one id everywhere. Made on two computers, each keeps the moment it was made there.
+    if (key.startsWith('task:todo_cw_')) delete value.createdAt;
     out[key] = value;
   }
   return out;

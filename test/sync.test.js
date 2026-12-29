@@ -324,6 +324,54 @@ it('an upload that is cut off leaves the others with what they had, and is finis
   alike(a, b);
 });
 
+it('a large picture whose upload keeps being cut off arrives whole in the end, and nobody sees half of it', async (google) => {
+  const [a, b] = [await computer(google, 'Laptop'), await computer(google, 'Desktop')];
+  const big = Buffer.concat([PNG, crypto.randomBytes(7 * 1024 * 1024)]); // over 5 MB goes up in Google's other way
+  const { page } = fill(a);
+  await settle(a, b);
+  const { ref } = await a.api.attachments.add({ name: 'photo.png', bytes: big, target: 'notes' });
+  a.me.edit(page, (t) => `${t}\n![photo](${ref})`);
+  const started = () => google.log.filter((r) => r.query.uploadType === 'resumable').length;
+  for (const how of ['drop', 503, 'cut']) {
+    google.fail = (req) => (req.method === 'PUT' ? how : null);
+    await a.sync().then(() => assert.strictEqual(how, 'cut'), (err) => assert.ok(['offline', 'busy'].includes(err.code), err.message));
+    google.fail = null;
+    await b.sync();
+    if (b.me.text(page).includes('photo')) assert.deepStrictEqual(b.api.attachments.read(ref).bytes, big);
+    a.restart();
+  }
+  assert.ok(started() >= 1);
+  await settle(a, b);
+  alike(a, b);
+  assert.deepStrictEqual(b.api.attachments.read(ref).bytes, big);
+});
+
+for (const [what, damage] of [
+  ['its memory is cut off', (dir) => fs.truncateSync(path.join(dir, 'state.json'), 100)],
+  ['its memory is something else', (dir) => fs.writeFileSync(path.join(dir, 'state.json'), '[1]')],
+  ['its memory is empty', (dir) => fs.writeFileSync(path.join(dir, 'state.json'), '')],
+  ['its earlier versions are gone', (dir) => fs.rmSync(path.join(dir, 'values'), { recursive: true })],
+  ['its earlier versions are unreadable', (dir) => { for (const f of fs.readdirSync(path.join(dir, 'values'), { recursive: true })) if (f.endsWith('.gz')) fs.writeFileSync(path.join(dir, 'values', f), 'no'); }],
+]) {
+  it(`a computer goes on when ${what}: nothing lost, nothing twice, nothing deleted elsewhere`, async (google) => {
+    const [a, b] = [await computer(google, 'Laptop'), await computer(google, 'Desktop')];
+    const { page } = fill(a);
+    await settle(a, b);
+    const titles = a.me.titles();
+    b.me.edit(page, (t) => `${t}\nfrom the desktop`);
+    await b.sync();
+    a.me.page('Made since', 'on the laptop');
+    damage(path.join(a.dir, 'addon-data'));
+    a.restart();
+    await a.syncAnswering({ combine: { how: 'combine' } });
+    await settle(a, b);
+    alike(a, b);
+    assert.deepStrictEqual(b.me.titles(), [...titles, 'Made since'].sort());
+    assert.ok(a.me.text(page).endsWith('from the desktop'));
+    assert.strictEqual(b.me.tasks.listTodos().length, 1);
+  });
+}
+
 it('the copy forgets what was deleted after 30 days, and earlier versions sooner', async (google) => {
   const [a, b] = [await computer(google, 'Laptop'), await computer(google, 'Desktop')];
   const { page, book } = fill(a);

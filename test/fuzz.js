@@ -65,6 +65,13 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, log = () => {
       task: (c) => c.me.tasks.createTodo({ title: `Task ${word()}`, notes: word(), dueDate: '2027-01-05', ...(r.chance(0.4) ? { repeat: { unit: 'week' } } : {}) }),
       taskEdit: (c) => { if (tasks(c).length) { const t = r.of(tasks(c)); gone(t.notes); c.me.tasks.updateTodo(t.id, { notes: word() }); } },
       taskDone: (c) => { if (tasks(c).length) { const t = r.of(tasks(c)); c.me.tasks.updateTodo(t.id, { completed: !t.completed }); } },
+      taskPlan: (c) => {
+        if (!tasks(c).length) return;
+        const t = r.of(tasks(c));
+        const day = `2027-01-0${1 + Math.floor(r.of([0, 1, 2, 3]))}`;
+        c.me.tasks.updateTodo(t.id, r.of([{ planDate: day }, { planDate: '' }, { reminders: [{ at: `${day}T08:00` }] }, { reminders: [] }, { reminders: [...(t.reminders || []), { daysBefore: 1, time: '18:00' }].slice(0, 5) }, { links: [{ kind: 'web', url: `https://example.org/${day}` }] }, { links: [] }]));
+      },
+      taskWork: (c) => { const id = r.of(['1', '2']); c.me.tasks.createTodo({ title: `Work ${id}`, dueDate: '2027-01-06', coursework: { provider: 'moodle', kind: 'assignments', id, title: `Work ${id}`, due: 1799000000, status: 'pending' }, planDate: '2027-01-02' }); },
       taskGone: (c) => { if (tasks(c).length && r.chance(0.4)) { const t = r.of(tasks(c)); gone(`${t.title} ${t.notes}`); c.me.tasks.deleteTodo(t.id); } },
       sticky: (c) => { const id = `sticky-note-${1 + r.int(2)}`; const { layout, revision } = c.me.today.layout.get(); if (!layout.breakpoints.lg.some((i) => i.i === id)) c.me.today.layout.save({ ...layout, breakpoints: { ...layout.breakpoints, lg: [...layout.breakpoints.lg, { i: id, widget: 'sticky-note', x: 0, y: 200, w: 3, h: 4 }] } }, { expectedRevision: revision }); const n = c.me.today.notes.read(id); c.me.today.notes.write(id, `${n.text}${n.text ? '\n' : ''}${word()}`, { expectedRevision: n.revision }); },
       arrange: (c) => { const { layout, revision } = c.me.today.layout.get(); if (!layout.breakpoints.lg.length) return; const lg = layout.breakpoints.lg.map((i) => ({ ...i })); r.of(lg).y = r.int(100); c.me.today.layout.save({ ...layout, breakpoints: { ...layout.breakpoints, lg } }, { expectedRevision: revision }); },

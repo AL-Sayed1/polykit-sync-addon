@@ -152,6 +152,25 @@ it('no internet, a busy Google and a full Drive: it says which, tries again by i
   assert.deepStrictEqual(contents(b), contents(a));
 });
 
+it('whatever goes wrong, no sign-in and no client secret is in the log or in any file but PolyKit’s own store for them', async (google) => {
+  const a = await polykit(google, 'Laptop');
+  a.me.page('Lecture', 'words');
+  await a.s.connect();
+  await a.settled();
+  const seen = new Set([google.client.secret, a.secrets.get('refresh')]);
+  let n = 0;
+  google.fail = (req) => { const t = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1]; if (t) seen.add(t); n += 1; return [401, 'drop', 500, 403, 'cut', 400, null][n % 7]; };
+  for (let i = 0; i < 8; i += 1) { a.me.page(`Page ${i}`, 'x'); await a.syncs(); }
+  google.fail = null;
+  google.signOutEverywhere();
+  await a.syncs();
+  assert.ok(seen.size > 2 && google.client.secret.length > 5);
+  const files = fs.readdirSync(a.dir, { recursive: true }).map(String).filter((f) => f !== 'secrets.json' && fs.statSync(path.join(a.dir, f)).isFile());
+  assert.ok(files.length > 5);
+  const everything = [a.said.join('\n'), JSON.stringify(a.s.status()), ...files.map((f) => fs.readFileSync(path.join(a.dir, f), 'latin1'))].join('\n');
+  for (const secret of seen) assert.ok(!everything.includes(secret), 'a secret is where it should not be');
+});
+
 it('disconnecting is only for this computer and removes nothing; connecting again brings both together', async (google) => {
   const [a, b] = [await polykit(google, 'Laptop'), await polykit(google, 'Desktop')];
   const gone = a.me.page('Shared', 'both');

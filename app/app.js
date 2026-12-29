@@ -173,10 +173,10 @@ PolyKitAddons.register('polykit-sync', async (api) => {
         el('div', { class: 'wrap-flex' }, button('Go Back…', 'back', act('back', 'goBack')), button('Keep It', 'back-done', act('back-done', 'done', 'back')))));
     }
     if (status.doubles.length) {
-      const KIND = { note: 'note', deck: 'deck' };
+      const DIFFERS = { deck: 'Two decks with different cards.', task: 'Two tasks that say different things.' };
       out.push(el('section', { class: 'pk-sync-part' }, el('h4', {}, 'Same name, not the same'), el('div', { class: 'settings-group' },
         row(`${plural(status.doubles.length, 'item')} to look at`, 'Both versions are here. Keep what you need and delete the rest.', button('Done', 'doubles', act('doubles', 'done', 'doubles'))),
-        status.doubles.map((d) => row(d.title || 'Untitled', d.what === 'note' ? `Two notes${d.where ? ` in ${d.where}` : ''}: the second is “${d.copy || `${d.title} (from ${status.name})`}”.` : `Two ${KIND[d.what]}s with different cards.`)))));
+        status.doubles.map((d) => row(d.title || 'Untitled', d.what === 'note' ? `Two notes${d.where ? ` in ${d.where}` : ''}: the second is “${d.copy || `${d.title} (from ${status.name})`}”.` : DIFFERS[d.what])))));
     }
     return out;
   }
@@ -317,7 +317,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       ] },
       { id: 'first', title: 'Two computers you already use', blocks: [
         ['facts', [
-          ['Bring both together', 'Nothing is lost. A notebook, deck or task that is on both becomes one. Two notes with the same name and different text both stay, and PolyKit lists them for you.'],
+          ['Bring both together', 'Nothing is lost. What is the same on both becomes one: a notebook with the same name and course, a deck that also has a card in common, a task with the same name and due date. Where the two say different things, both stay, and PolyKit lists them for you.'],
           ['Make this computer like the other', 'What is here is replaced by what the other one has. PolyKit makes a backup of this computer first, and {ui:Go Back…} brings it back for 30 days. The other computer doesn’t change.'],
         ]],
         ['p', 'There is only one Today page and one timetable, so you choose whose to use. The other one’s texts wait under {ui:Set aside for you}.'],
