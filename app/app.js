@@ -106,9 +106,9 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       const notes = [
         a.on && a.needs && `Waits here until the addon is updated to ${a.needs}.`,
         a.on && a.left && `${plural(a.left, 'large file')} ${a.left === 1 ? 'stays' : 'stay'} on this computer.`,
-        a.on && a.arriving && 'New data goes in place when PolyKit’s window next opens.',
+        a.on && a.arriving && 'New data goes in place when PolyKit next starts.',
       ].filter(Boolean).join(' ');
-      return row(a.name, notes, a.on && a.arriving ? button('Use It Now', `reload-${a.id}`, () => window.location.reload()) : null, toggle(`Sync ${a.name}`, a.on, (on) => api.invoke('setAddon', a.id, on), `addon-${a.id}`));
+      return row(a.name, notes, a.on && a.arriving ? button('Use It Now', `reload-${a.id}`, () => api.invoke('loadData')) : null, toggle(`Sync ${a.name}`, a.on, (on) => api.invoke('setAddon', a.id, on), `addon-${a.id}`));
     }));
   }
 
@@ -184,7 +184,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       el('div', { class: 'wrap-flex pk-sync-account' }, status.account ? el('span', { class: 'pk-sync-text' }, status.account) : null,
         ['signed-out', 'setup'].includes(status.phase)
           ? button('Connect Again', 'connect', connect, 'btn-primary')
-          : button('Sync Now', 'sync', act('sync', 'sync'), 'btn-ghost', { disabled: Boolean(pressed) || ['syncing', 'leaving', 'deleting'].includes(status.phase) })),
+          : status.phase === 'ask' ? null : button('Sync Now', 'sync', act('sync', 'sync'), 'btn-ghost', { disabled: Boolean(pressed) || ['syncing', 'leaving', 'deleting'].includes(status.phase) })),
       setAside(),
       offered(),
       el('section', { class: 'pk-sync-part' }, el('h4', {}, 'What syncs'), parts()),
@@ -262,7 +262,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     sections: [
       { id: 'start', title: 'Set it up', blocks: [
         ['steps', [
-          'Open {ui:Settings}, then {ui:Data}, and press {ui:Connect Google Drive}. Your browser opens, and you sign in to Google there.',
+          'Open {ui:Settings}, then {ui:Storage & Data}, and press {ui:Connect Google Drive}. Your browser opens, and you sign in to Google there.',
           'Allow PolyKit Sync to use its own folder in your Drive. It can’t see your other files.',
           'Do the same on your other computer. If both already have something in them, PolyKit asks once and then keeps everything from both.',
         ]],
@@ -289,7 +289,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
           ['Disconnect', 'Only this computer stops. Everything stays in PolyKit and in your Drive.'],
           ['Delete Copy…', 'The copy in your Drive is deleted, and every computer stops. What is in PolyKit stays on each.'],
         ]],
-        ['p', 'Syncing is not a backup: what you delete is deleted everywhere. Keep using {ui:Settings} → {ui:Data} → {ui:Back Up} too.'],
+        ['p', 'Syncing is not a backup: what you delete is deleted everywhere. Keep using PolyKit’s own backups under {ui:Storage & Data} too.'],
       ] },
     ],
   }]);

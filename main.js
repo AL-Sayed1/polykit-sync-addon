@@ -13,7 +13,7 @@ const GOOGLE = {
   driveUrl: 'https://www.googleapis.com',
 };
 /** What PolyKit has to offer for this to work. A later PolyKit that lost one of these gets a sentence, not a crash. */
-const NEEDS = ['notes.createAs', 'notes.place', 'notes.restore', 'notes.journalDays', 'decks.createAs', 'cards.createAs', 'tasks.createAs', 'progress.read', 'progress.write', 'today.read', 'today.write', 'timetable.read', 'reviews.append', 'attachments.add', 'changes.since', 'addons.installed', 'addons.putData', 'secrets.get'];
+const NEEDS = ['notes.createAs', 'notes.place', 'notes.restore', 'notes.journalDays', 'decks.createAs', 'cards.createAs', 'tasks.createAs', 'progress.read', 'progress.write', 'today.read', 'today.write', 'timetable.read', 'reviews.append', 'attachments.add', 'changes.since', 'addons.installed', 'addons.putData', 'addons.loadData', 'secrets.get'];
 
 function client(electron) {
   // Google wants desktop apps to send a "client secret" that, as it says itself, is no secret in an app people install.
@@ -72,6 +72,7 @@ exports.activate = (api) => {
     rename: (name) => s.rename(name),
     dismiss: (id) => s.dismiss(String(id)),
     offers: () => s.offered(),
+    loadData: () => ({ success: api.addons.loadData() }),
     showAddon: (id) => s.showAddon(String(id)),
     hideOffer: (id) => s.hideOffer(String(id)),
   };
