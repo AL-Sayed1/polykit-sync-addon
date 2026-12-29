@@ -157,8 +157,11 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = ''
       for (const c of computers) c.has.reload();
     }
     await settle(...computers);
-    const known = ([key]) => /^(nb|day|deck|prog|task|today|sticky|widget|timetable)/.test(key);
-    const all = computers.map((c) => contents(c)).map((x) => (released ? Object.fromEntries(Object.entries(x).filter(known)) : x));
+    const whole = computers.map((c) => contents(c));
+    // What the released version knows; the rest is compared between the others.
+    const known = (x) => Object.fromEntries(Object.entries(x).filter(([key]) => /^(nb|pg|day|deck|prog|task|today|sticky|widget|timetable)/.test(key)).map(([key, { materials: _m, ...v }]) => [key, v]));
+    if (released) assert.deepStrictEqual(whole[1], whole[0]);
+    const all = whole.map((x) => (released ? known(x) : x));
     const differences = [];
     for (let i = 1; i < all.length; i += 1) {
       for (const key of new Set([...Object.keys(all[0]), ...Object.keys(all[i])])) {
@@ -167,7 +170,7 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = ''
       }
     }
     if (differences.length) throw new Error(`the computers differ: ${differences.join('\n')}`);
-    const everywhere = JSON.stringify(all[0]) + JSON.stringify(computers.map((c) => c.engine.state().shown || []));
+    const everywhere = JSON.stringify(whole[0]) + JSON.stringify(computers.map((c) => c.engine.state().shown || []));
     const saved = (c) => canonical([0, 1, 2].map((n) => c.has.read('my-game', `f${n}.txt`)).concat([c.has.settings('my-game'), c.has.kept('my-game'), save(c), ...(c.old ? [] : [])]));
     for (const c of computers) if (saved(c) !== saved(computers[0])) throw new Error(`the addon's data differs:\n${computers.map((x) => `${x.name}: ${saved(x)}`).join('\n')}`);
     // Every point once, and what Kip earned on each computer is known on all of them.
