@@ -55,9 +55,10 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     const { phase, progress, syncedAt, message, waiting, unreadable, newerThings } = status;
     if (phase === 'syncing') return ['busy', `${WORK[progress?.what] || 'Syncing'}…${progress?.total > 20 && progress.done ? ` ${progress.done} of ${progress.total}` : ''}`];
     if (phase === 'leaving') return ['busy', 'Disconnecting…'];
+    if (phase === 'saving') return ['busy', 'Making a backup of this computer…'];
     if (phase === 'deleting') return ['busy', 'Deleting the copy…'];
     if (phase === 'connecting') return ['busy', 'Finish signing in in your browser.'];
-    if (phase === 'ask') return ['ask', 'PolyKit Sync has a question for you.'];
+    if (phase === 'ask') return ['ask', status.ask?.code === 'combine' ? 'Connected. Choose how to start.' : 'PolyKit Sync has a question for you.'];
     if (message) return [['offline', 'busy'].includes(phase) ? 'wait' : 'stop', message];
     if (unreadable) return ['stop', `${plural(unreadable, 'item')} here can’t be read, so ${unreadable === 1 ? 'it isn’t' : 'they aren’t'} synced. Nothing was changed.`];
     const base = syncedAt ? `Synced ${when(syncedAt)}.` : 'Connected.';
@@ -65,18 +66,45 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     return ['ok', waiting ? `${base} ${plural(waiting, 'item')} will follow in a moment.` : base];
   }
 
-  function countOf({ notes, days, decks, tasks }) {
-    const parts = [notes && plural(notes, 'note'), days && plural(days, 'journal day'), decks && plural(decks, 'deck'), tasks && plural(tasks, 'task')].filter(Boolean);
-    return parts.length ? listOf(parts) : 'nothing yet';
+  const first = { how: 'combine', today: 'there', timetable: 'there', addons: 'there' }; // the choices of the first sync
+  /** The first time: what each side has, the two ways to go on, and what syncs, all before anything is copied. */
+  function guide() {
+    const { ask } = status;
+    const [one] = ask.computers;
+    const other = ask.computers.length === 1 && one.name !== status.name ? one.name : ask.computers.length === 1 ? 'the other computer' : 'your other computers';
+    const Other = other[0].toUpperCase() + other.slice(1);
+    const choose = (key, value) => () => { first[key] = value; draw(); };
+    const side = (title, note, has, more) => el('div', { class: 'pk-sync-side' }, el('div', { class: 'pk-sync-name' }, title), el('div', { class: 'pk-sync-text' }, note),
+      el('ul', {}, [plural(has.notes, 'note'), plural(has.decks, 'deck'), plural(has.tasks, 'task'), has.days && plural(has.days, 'journal day'), more].filter(Boolean).map((t) => el('li', {}, t))));
+    const way = (how, title, text) => el('label', { class: 'pk-sync-way' },
+      el('input', { type: 'radio', name: 'pk-sync-how', checked: first.how === how, 'data-press': `how-${how}`, onchange: choose('how', how) }),
+      el('span', {}, el('span', { class: 'pk-sync-name' }, title), el('span', { class: 'pk-sync-text' }, text)));
+    const pick = (key, title, text) => row(title, text, el('div', { class: 'segmented', role: 'group', 'aria-label': title },
+      [['there', ask.computers.length === 1 ? Other : 'The others'], ['here', 'This computer']].map(([value, label]) => el('button', { type: 'button', class: first[key] === value ? 'active' : '', 'aria-pressed': String(first[key] === value), 'data-press': `${key}-${value}`, onclick: choose(key, value) }, label))));
+    const picks = first.how !== 'combine' ? [] : [
+      ask.choose.today && pick('today', 'Today page', 'Its layout and sticky notes.'),
+      ask.choose.timetable && pick('timetable', 'Timetable', 'The one you typed.'),
+      ask.choose.addons.length > 0 && pick('addons', 'Addon settings and data', `For ${listOf(ask.choose.addons)}.`),
+    ].filter(Boolean);
+    const addonsHere = status.addons.length;
+    const answer = { how: first.how, ...Object.fromEntries(['today', 'timetable', 'addons'].map((k) => [k, first[k]])) };
+    return el('div', { class: 'pk-sync-guide', role: 'group', 'aria-label': 'Set up syncing' },
+      el('div', { class: 'pk-sync-sides' },
+        side(Other, ask.computers.length === 1 ? `Synced ${when(one.at)}` : 'In your Google Drive', ask.there, ask.addonsThere.length ? plural(ask.addonsThere.length, 'addon') : ''),
+        side('This computer', status.name, ask.here, addonsHere ? plural(addonsHere, 'addon') : '')),
+      el('div', { class: 'settings-group pk-sync-ways', role: 'radiogroup', 'aria-label': 'How to start' },
+        way('combine', 'Bring both together', 'Nothing is lost. The same notebook, deck or task becomes one, and you get a list of what only looks the same.'),
+        way('replace', `Make this computer like ${other}`, `What is here is replaced. PolyKit makes a backup first, and you can go back for 30 days. ${Other} ${ask.computers.length === 1 ? 'doesn’t' : 'don’t'} change.`)),
+      picks.length ? el('section', { class: 'pk-sync-part' }, el('h4', {}, 'Where only one can stay, use'), el('div', { class: 'settings-group' }, picks)) : null,
+      el('section', { class: 'pk-sync-part' }, el('h4', {}, 'What syncs on this computer'), parts(), el('p', { class: 'pk-sync-text' }, 'These switches are only for this computer, and you can change them later. What is off stays as it is.')),
+      el('div', { class: 'wrap-flex' },
+        button(first.how === 'combine' ? 'Bring Together' : 'Back Up and Replace', 'answer-start', act('answer-start', 'answer', 'combine', answer), 'btn-primary'),
+        button('Not Now', 'answer-cancel', act('answer-cancel', 'answer', 'combine', 'cancel'))));
   }
   function question() {
     const { ask } = status;
     const answer = (choice, label, kind) => button(label, `answer-${choice}`, act(`answer-${choice}`, 'answer', ask.code, choice), kind);
     const box = (title, text, ...buttons) => el('div', { class: 'pk-sync-ask', role: 'group', 'aria-label': title }, el('div', { class: 'pk-sync-name' }, title), el('p', {}, text), el('div', { class: 'wrap-flex' }, buttons));
-    if (ask.code === 'combine') {
-      return box('Bring both together?', `This computer has ${countOf(ask.here)}. Your Google Drive copy has ${countOf(ask.there)}. Everything from both is kept, and what is exactly the same appears once.`,
-        answer(true, 'Combine', 'btn-primary'), answer('cancel', 'Not now'));
-    }
     if (ask.code === 'many-deleted') {
       return box(`Delete ${plural(ask.count, 'item')} on your other computers too?`, 'You deleted a lot here since the last sync. If that wasn’t meant, bring everything back.',
         answer('bring-back', 'Bring back', 'btn-primary'), answer('delete', 'Delete everywhere'));
@@ -136,6 +164,23 @@ PolyKitAddons.register('polykit-sync', async (api) => {
         k.text ? el('pre', {}, k.text) : null))));
   }
 
+  /** After the first sync: what came twice on purpose, and the way back. */
+  function after() {
+    const out = [];
+    if (status.back) {
+      out.push(el('div', { class: 'pk-sync-ask' }, el('div', { class: 'pk-sync-name' }, `This computer is now like ${status.back.from || 'your other computers'}`),
+        el('p', {}, 'What it had before is in a backup. Going back restarts PolyKit and asks you again how to start.'),
+        el('div', { class: 'wrap-flex' }, button('Go Back…', 'back', act('back', 'goBack')), button('Keep It', 'back-done', act('back-done', 'done', 'back')))));
+    }
+    if (status.doubles.length) {
+      const KIND = { note: 'note', deck: 'deck' };
+      out.push(el('section', { class: 'pk-sync-part' }, el('h4', {}, 'Same name, not the same'), el('div', { class: 'settings-group' },
+        row(`${plural(status.doubles.length, 'item')} to look at`, 'Both versions are here. Keep what you need and delete the rest.', button('Done', 'doubles', act('doubles', 'done', 'doubles'))),
+        status.doubles.map((d) => row(d.title || 'Untitled', d.what === 'note' ? `Two notes${d.where ? ` in ${d.where}` : ''}: the second is “${d.copy || `${d.title} (from ${status.name})`}”.` : `Two ${KIND[d.what]}s with different cards.`)))));
+    }
+    return out;
+  }
+
   function computers() {
     const name = el('input', { type: 'text', class: 'input', value: status.name, maxLength: 60, 'aria-label': 'Name of this computer', 'data-press': 'name', onchange: async (e) => { const res = await api.invoke('rename', e.target.value); if (res?.name) e.target.value = res.name; } });
     return el('section', { class: 'pk-sync-part' }, el('h4', {}, 'Your computers'), el('div', { class: 'settings-group' },
@@ -178,6 +223,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
         notSynced(),
       ];
     }
+    if (status.phase === 'ask' && status.ask?.code === 'combine') return [line, guide()];
     return [
       line,
       status.phase === 'ask' && status.ask ? question() : null,
@@ -185,6 +231,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
         ['signed-out', 'setup'].includes(status.phase)
           ? button('Connect Again', 'connect', connect, 'btn-primary')
           : status.phase === 'ask' ? null : button('Sync Now', 'sync', act('sync', 'sync'), 'btn-ghost', { disabled: Boolean(pressed) || ['syncing', 'leaving', 'deleting'].includes(status.phase) })),
+      ...after(),
       setAside(),
       offered(),
       el('section', { class: 'pk-sync-part' }, el('h4', {}, 'What syncs'), parts()),
@@ -264,9 +311,17 @@ PolyKitAddons.register('polykit-sync', async (api) => {
         ['steps', [
           'Open {ui:Settings}, then {ui:Storage & Data}, and press {ui:Connect Google Drive}. Your browser opens, and you sign in to Google there.',
           'Allow PolyKit Sync to use its own folder in your Drive. It can’t see your other files.',
-          'Do the same on your other computer. If both already have something in them, PolyKit asks once and then keeps everything from both.',
+          'Do the same on your other computer. If both already have something in them, PolyKit shows what each one has and asks how to start.',
         ]],
         ['p', 'From then on it syncs by itself: a few seconds after you change something, and every few minutes for what you did elsewhere. Without internet you go on working, and it catches up later.'],
+      ] },
+      { id: 'first', title: 'Two computers you already use', blocks: [
+        ['facts', [
+          ['Bring both together', 'Nothing is lost. A notebook, deck or task that is on both becomes one. Two notes with the same name and different text both stay, and PolyKit lists them for you.'],
+          ['Make this computer like the other', 'What is here is replaced by what the other one has. PolyKit makes a backup of this computer first, and {ui:Go Back…} brings it back for 30 days. The other computer doesn’t change.'],
+        ]],
+        ['p', 'There is only one Today page and one timetable, so you choose whose to use. The other one’s texts wait under {ui:Set aside for you}.'],
+        ['p', 'Two different accounts, say one Moodle account on each? Signing in stays separate. If an addon should stay different on this computer, switch it off here; the others keep syncing it.'],
       ] },
       { id: 'choose', title: 'Choose what syncs', blocks: [
         ['p', 'Each kind of thing has its own switch, on each computer. Switching one off deletes nothing anywhere. Switch it on again and both sides are put together.'],
