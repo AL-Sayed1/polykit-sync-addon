@@ -77,7 +77,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       status.pdfs?.full ? `Your Google Drive is full, so ${plural(status.pdfs.waiting, 'document')} can’t be copied. Everything else syncs.` : status.pdfs?.waiting ? `${plural(status.pdfs.waiting, 'document')} still to send.` : '',
     ].filter(Boolean);
     const base = [!syncedAt ? 'Connected.' : status.unsent ? 'Sending what changed in a moment.' : rest.length ? `Synced ${when(syncedAt)}.` : `Everything is up to date. Checked ${when(syncedAt)}.`, ...rest].join(' ');
-    if (newerThings) return ['ok', `${base} Another computer has a newer PolyKit Sync that adds things this one doesn’t show yet.`];
+    if (newerThings) return ['ok', `${base} Another computer syncs things that this one can’t show yet.`];
     return ['ok', waiting ? `${base} ${plural(waiting, 'item')} will follow in a moment.` : base];
   }
 
@@ -210,7 +210,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       const [k] = list;
       const ids = list.map((x) => x.id);
       const said = (i) => list.map((x) => x.about?.[i]).filter(Boolean).join(', ');
-      const side = (name, at, about, label, press, call) => row(name === status.name ? `${name} (this computer)` : name || 'Another computer', [at && `Saved ${when(at)}.`, about && `${about}.`].filter(Boolean).join(' '), button(label, press, act(press, call, ids)));
+      const side = (name, at, about, label, press, call) => row(name === status.name ? `${name} (this computer)` : name || 'Another computer', [at && `Saved ${when(at)}.`, about && `${about[0].toUpperCase()}${about.slice(1)}.`].filter(Boolean).join(' '), button(label, press, act(press, call, ids)));
       return el('div', { class: 'pk-sync-ask', role: 'group', 'aria-label': `Two versions of ${k.title}` }, el('div', { class: 'pk-sync-name' }, `Two versions of ${k.title}`),
         el('p', {}, 'It was used on both computers before they could sync, and it doesn’t say how to put the two together. The one you don’t pick stays here for 30 days.'),
         el('div', { class: 'settings-group' }, side(k.other, k.otherAt, said(1), 'Keep This One', `keep-${k.id}`, 'settled'), side(k.from, k.at, said(0), 'Use This One', `use-${k.id}`, 'useKept')));
@@ -338,7 +338,7 @@ PolyKitAddons.register('polykit-sync', async (api) => {
     // Most rounds take less than a second: a ring that flashes every time would only distract.
     const badge = NEEDS.includes(phase) || (phase === 'ok' && clashes().length) ? 'attention' : busy && Date.now() - busySince >= 1000 ? 'busy' : '';
     const [, text] = now();
-    const more = status.connected && status.news.length ? ' It can sync more now: press to choose.' : '';
+    const more = status.connected && status.news?.length ? ' It can sync more now: press to choose.' : '';
     const next = { badge, icon: icon(phase === 'offline' ? 'off' : 'cloud'), description: phase === 'offline' ? 'Offline. Your work is safe here and syncs when you’re back.' : `${text}${phase === 'ok' ? more : ''}` };
     if (JSON.stringify(next) !== shown) { shown = JSON.stringify(next); cloud.update(next); }
     cloud.setHidden(!status.connected);
