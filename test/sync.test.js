@@ -394,6 +394,18 @@ it('a damaged head or pack is passed over and put right', async (google) => {
   alike(a, c);
 });
 
+it('Google lists that are a little behind are not taken for a deleted copy', async (google) => {
+  google.lag = 3;
+  const [a, b] = [await computer(google, 'Laptop'), await computer(google, 'Desktop')];
+  const { page } = fill(a);
+  for (let i = 0; i < 4; i += 1) { a.me.edit(page, (t) => `${t}\n${i}`); await a.sync(); }
+  google.lag = 0;
+  await settle(b, a);
+  await settle(a, b);
+  alike(a, b);
+  assert.strictEqual(google.names().filter((n) => n.startsWith('head-')).length, 2);
+});
+
 for (const seed of [1, 7, 42, 250, 355, 1014, 31, 77]) {
   test(`three computers, random work and a failing internet end up alike with nothing lost (${seed})`, { skip }, () => fuzz(seed, { steps: 90 }));
 }

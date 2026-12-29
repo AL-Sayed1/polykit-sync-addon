@@ -11,7 +11,7 @@ const GOOGLE = {
   driveUrl: 'https://www.googleapis.com',
 };
 /** What PolyKit has to offer for this to work. A later PolyKit that lost one of these gets a sentence, not a crash. */
-const NEEDS = ['notes.createAs', 'notes.place', 'notes.restore', 'notes.journalDays', 'decks.createAs', 'cards.createAs', 'tasks.createAs', 'progress.read', 'progress.write', 'today.read', 'today.write', 'timetable.read', 'reviews.append', 'attachments.add', 'changes.since', 'addons.installed', 'secrets.get'];
+const NEEDS = ['notes.createAs', 'notes.place', 'notes.restore', 'notes.journalDays', 'decks.createAs', 'cards.createAs', 'tasks.createAs', 'progress.read', 'progress.write', 'today.read', 'today.write', 'timetable.read', 'reviews.append', 'attachments.add', 'changes.since', 'addons.installed', 'addons.putData', 'secrets.get'];
 
 function client(electron) {
   // Google wants desktop apps to send a "client secret" that, as it says itself, is no secret in an app people install.
@@ -51,6 +51,7 @@ exports.activate = (api) => {
     openBrowser: (url) => shell.openExternal(url),
     isFocused: () => Boolean(BrowserWindow.getFocusedWindow?.()),
     ...(process.env.POLYKIT_SYNC_TEST_GOOGLE && !app?.isPackaged ? { times: { ...require('./lib/session').TIMES, settle: 400, poll: 1500, quietPoll: 1500, focus: 0 } } : {}),
+    askStorage: () => { if (!BrowserWindow.getAllWindows?.().length) return false; api.emit('storage?'); return true; },
     onStatus: (status) => { api.emit('status', status); say(status); },
   });
   const s = session;
@@ -62,6 +63,9 @@ exports.activate = (api) => {
     deleteCopy: () => s.deleteCopy(),
     answer: (code, choice) => s.answer(String(code), choice),
     setPart: (part, on) => s.setPart(String(part), on === true),
+    setAddon: (id, on) => s.setAddon(String(id), on === true),
+    useKept: (id) => s.useKept(String(id)),
+    storage: (all) => { s.gotStorage(all); return { success: true }; },
     sync: () => s.sync(),
     rename: (name) => s.rename(name),
     dismiss: (id) => s.dismiss(String(id)),

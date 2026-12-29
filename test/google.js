@@ -18,6 +18,7 @@ async function startGoogle({ clientId = 'test-client', clientSecret = 'test-secr
     fail: null, // (req, url) => status | 'drop' | 'cut' | null
     grant: 'https://www.googleapis.com/auth/drive.appdata',
     quota: Infinity,
+    lag: 0, // how many lists a new file is missing from, as Google's sometimes are
     expireTokens() { access.clear(); },
     signOutEverywhere() { access.clear(); refresh.clear(); },
     names: () => [...files.values()].map((f) => f.name).sort(),
@@ -83,13 +84,13 @@ async function startGoogle({ clientId = 'test-client', clientSecret = 'test-secr
       if (broken === 'cut') return req.socket.destroy(); // done, but the answer never arrives
       return json(200, shape(f));
     };
-    const made = (name) => ({ id: id(12), name, createdTime: now().toISOString() });
+    const made = (name) => ({ id: id(12), name, createdTime: now().toISOString(), hidden: g.lag });
     if (session) return put(session, body);
     if (url.pathname === '/drive/v3/about') return json(200, { user: { emailAddress: g.email } });
     if (url.pathname === '/drive/v3/files' && req.method === 'GET') {
       if (url.searchParams.get('spaces') !== 'appDataFolder') return error(403, 'insufficientFilePermissions');
       const prefix = /name contains '([^']*)'/.exec(url.searchParams.get('q') || '')?.[1] || '';
-      const list = [...files.values()].filter((f) => f.name.startsWith(prefix));
+      const list = [...files.values()].filter((f) => { if (f.hidden > 0) { f.hidden -= 1; return false; } return f.name.startsWith(prefix); });
       const size = Math.min(Number(url.searchParams.get('pageSize') || 100), g.pageSize || 1000);
       const at = Number(url.searchParams.get('pageToken') || 0);
       return json(200, { files: list.slice(at, at + size).map(shape), ...(list.length > at + size ? { nextPageToken: String(at + size) } : {}) });
@@ -114,6 +115,7 @@ async function startGoogle({ clientId = 'test-client', clientSecret = 'test-secr
       return put(made(meta.name), body.subarray(start, body.length - boundary.length - 4));
     }
     if (req.method === 'DELETE') { files.delete(file.id); return json(204, null); }
+    if (url.searchParams.get('alt') !== 'media') return json(200, { ...shape(file), trashed: false });
     res.writeHead(200, { date: now().toUTCString(), 'content-length': file.bytes.length });
     if (broken === 'half') { res.write(file.bytes.subarray(0, file.bytes.length >> 1)); return setTimeout(() => req.socket.destroy(), 5); }
     return res.end(file.bytes);
