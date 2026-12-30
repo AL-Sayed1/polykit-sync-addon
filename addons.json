@@ -25,13 +25,13 @@
           "caption": "The same notebook on a laptop and a PC"
         },
         {
-          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/f02d1ab0b16702e69ea961b5e926d89a7676a47d/store/2.webp",
-          "sha256": "25f82022292716daa59b4fac53e0bd4959aa4f0fee1a0196ebf3e74f4b04a6aa",
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/8a39f904b9f772d29388c60c722d8cf7d7120987/store/2.webp",
+          "sha256": "2089a73062694a988183297be6bb652c3f080e545259e69dd231368df98b05f5",
           "caption": "Two computers you already use: you choose how to start"
         },
         {
-          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/f02d1ab0b16702e69ea961b5e926d89a7676a47d/store/3.webp",
-          "sha256": "3351712b2a6c3586d68e747c71d98e22c6cabce7a92123da3173f3971dfdea15",
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-sync-addon/8a39f904b9f772d29388c60c722d8cf7d7120987/store/3.webp",
+          "sha256": "248172a56a744d3b0f6b107a1f396f1dc85d7e773ee263d22fea8462bdaacab3",
           "caption": "Choose what syncs, on each computer"
         }
       ],
@@ -58,6 +58,15 @@
         }
       ],
       "versions": [
+        {
+          "version": "0.11.0",
+          "polykit": "4.4.0",
+          "url": "https://github.com/AL-Sayed1/polykit-sync-addon/releases/download/polykit-sync-v0.11.0/polykit-sync.pkaddon",
+          "sha256": "0745abb9c316c9b2adff6be889a1685d5e3bd2cc944f34f130ea9b1349e6e402",
+          "size": 143322,
+          "date": "2026-12-30",
+          "notes": "# PolyKit Sync 0.11.0\n\n**A Today page you reset stays reset, and choosing what syncs takes five switches.**\n\n- **Resetting Today works.** PolyKit Sync took PolyKit's own layout for a missing one and brought the old one back each time. Now a reset counts like any other change and reaches your other computers. A timetable you cleared and a setting you put back stay that way too.\n- **Five switches instead of eleven:** notes and study, tasks and calendar, Today and Kip, settings and theme, and addons. What you had switched off stays off. Single things are under **Choose one by one**.\n- **Enable All** switches every addon on at once. Addons you install later sync too.\n\nUpdate it on each of your computers.\n\nHappy studying!"
+        },
         {
           "version": "0.10.0",
           "polykit": "4.4.0",
