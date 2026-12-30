@@ -134,44 +134,71 @@ PolyKitAddons.register('polykit-sync', async (api) => {
       button('Check again', 'sync', act('sync', 'sync')));
   }
 
-  const PARTS = [
-    ['notes', 'Notes and journal', 'With their pictures, files and the questions inside them.'],
-    ['cards', 'Flashcards and progress', 'Decks, what you know so far, and your review history. For cards made from notes, keep notes on too.'],
-    ['exams', 'Practice exam results', 'The latest ones of every deck.'],
-    ['reader', 'Documents and highlights', 'What you read in PolyKit: the files, your highlights and the page you are on.'],
-    ['tasks', 'Tasks', 'With their dates, steps, reminders and links.'],
-    ['starred', 'Starred assignments', ''],
-    ['calendars', 'Imported calendars', 'With their links. A private calendar link works like a key: whoever has it can read that calendar.'],
-    ['today', 'Today page and timetable', 'Your layout, sticky notes, AI widgets and the timetable you typed.'],
-    ['kip', 'Kip', 'Level, XP and looks. What Kip earns on each computer adds up.'],
-    ['settings', 'PolyKit’s settings, theme and shortcuts', 'What belongs to one computer stays there, such as zoom, folders and AI access.'],
-    ['addons', 'Addons', 'Which addons you have and everything they save, such as progress in a game. That can include grades, a username or other people’s names. Saved sign-ins stay here.'],
+  const KEY = 'A private calendar link works like a key: whoever has it can read that calendar.';
+  /** The switches, and what each one is for. Every part also has a switch of its own, folded away under them. */
+  const GROUPS = [
+    ['study', 'Notes and study', 'Notes, the journal, flashcards, practice results, and what you read with your highlights.', ['notes', 'cards', 'exams', 'reader']],
+    ['plan', 'Tasks and calendar', `Tasks, starred assignments and imported calendars. ${KEY}`, ['tasks', 'starred', 'calendars']],
+    ['home', 'Today and Kip', 'Your Today page, sticky notes, the timetable you typed, and Kip’s level and looks.', ['today', 'kip']],
+    ['settings', 'Settings and theme', 'PolyKit’s settings, theme, sidebar and shortcuts. Zoom, folders and AI access stay on each computer.', ['settings']],
+    ['addons', 'Addons', 'Which addons you have and everything they save, such as progress in a game. That can include grades, a username or other people’s names. Saved sign-ins stay here.', ['addons']],
   ];
-  const nameOf = { exams: 'practice exam results', reader: 'documents and highlights', starred: 'starred assignments', calendars: 'imported calendars', kip: 'Kip’s level and looks', settings: 'PolyKit’s settings and theme' };
+  const SINGLE = {
+    notes: ['Notes and journal', ''],
+    cards: ['Flashcards and progress', 'Cards made from notes need notes too.'],
+    exams: ['Practice results', ''],
+    reader: ['Documents and highlights', ''],
+    tasks: ['Tasks', ''],
+    starred: ['Starred assignments', ''],
+    calendars: ['Imported calendars', KEY],
+    today: ['Today page and timetable', ''],
+    kip: ['Kip’s level and looks', ''],
+  };
+  const nameOf = { notes: 'notes', cards: 'flashcards', exams: 'practice results', reader: 'documents and highlights', tasks: 'tasks', starred: 'starred assignments', calendars: 'imported calendars', today: 'the Today page', kip: 'Kip’s level and looks', settings: 'PolyKit’s settings and theme' };
+  const upper = (text) => text[0].toUpperCase() + text.slice(1);
   function parts() {
-    const lacks = PARTS.map(([id]) => id).filter((id) => !status.can.includes(id)).map((id) => nameOf[id]);
-    return el('div', { class: 'settings-group' }, PARTS.filter(([id]) => status.can.includes(id)).map(([id, title, text]) => row(title, text, toggle(title, status.parts[id], (on) => api.invoke('setPart', id, on), `part-${id}`))),
-      status.parts.addons ? addonSwitches() : null,
-      lacks.length || !status.joins ? row('Your PolyKit can’t do all of this yet', `Download PolyKit once more and install it over this one. It then also syncs ${listOf([...lacks, 'progress you make in a game on two computers'])}.`, el('a', { class: 'btn btn-sm', href: DOWNLOAD, target: '_blank', rel: 'noreferrer', 'data-press': 'download' }, 'Download')) : null);
+    const lacks = Object.keys(nameOf).filter((id) => !status.can.includes(id));
+    const set = (ids, on) => api.invoke('setPart', ids, on);
+    const groups = GROUPS.map(([id, title, text, all]) => ({ id, title, text, all: all.filter((part) => status.can.includes(part)) })).filter((g) => g.all.length);
+    return el('div', { class: 'pk-sync-parts' }, el('div', { class: 'settings-group' }, groups.map(({ id, title, text, all }) => {
+      const on = all.filter((part) => status.parts[part]);
+      const off = all.filter((part) => !status.parts[part]);
+      // Something in here was switched off, or never agreed to. It stays off until they say so.
+      const some = on.length && off.length;
+      return [
+        row(title, some ? el('span', {}, text, ' ', el('strong', {}, `${upper(listOf(off.map((part) => nameOf[part])))} ${off.length > 1 || /s$/.test(nameOf[off[0]]) ? 'are' : 'is'} off here.`)) : text,
+          some ? button('Turn On', `rest-${id}`, () => set(off, true)) : null, toggle(title, on.length > 0, (yes) => set(all, yes), `group-${id}`)),
+        id === 'addons' && on.length ? addonSwitches() : null,
+      ];
+    }).flat(),
+      lacks.length || !status.joins ? row('Your PolyKit can’t do all of this yet', `Download PolyKit once more and install it over this one. It then also syncs ${listOf([...lacks.map((id) => nameOf[id]), 'progress you make in a game on two computers'])}.`, el('a', { class: 'btn btn-sm', href: DOWNLOAD, target: '_blank', rel: 'noreferrer', 'data-press': 'download' }, 'Download')) : null),
+      el('div', {}, fold('single', 'Choose one by one', el('div', { class: 'settings-group pk-sync-single' }, Object.entries(SINGLE).filter(([id]) => status.can.includes(id)).map(([id, [title, text]]) => row(title, text, toggle(title, status.parts[id], (yes) => set(id, yes), `part-${id}`)))))));
   }
   /** Somebody who was connected before these existed hears of them before they start. */
   function news() {
     if (!status.news.length) return null;
     return el('div', { class: 'pk-sync-ask', role: 'group', 'aria-label': 'New in PolyKit Sync' }, el('div', { class: 'pk-sync-name' }, 'PolyKit Sync can do more now'),
-      el('p', {}, `It can also sync your ${listOf(status.news.map((id) => nameOf[id]))}.${status.news.includes('calendars') ? ' A private calendar link works like a key, so it goes into your Drive only if you want that.' : ''}${status.can.includes('settings') ? ' There is a switch for PolyKit’s settings and theme too, which is off.' : ''} Every switch is below.`),
+      el('p', {}, `It can also sync your ${listOf(status.news.map((id) => nameOf[id]))}.${status.news.includes('calendars') ? ' A private calendar link works like a key, so it goes into your Drive only if you want that.' : ''}${status.can.includes('settings') ? ' PolyKit’s settings and theme have a switch too, which is off.' : ''} You can change all of this below.`),
       el('div', { class: 'wrap-flex' }, button('Sync These Too', 'news-yes', act('news-yes', 'news', true), 'btn-primary'), button('Not Now', 'news-no', act('news-no', 'news', false))));
   }
   const syncs = (title) => el('section', { class: 'pk-sync-part' }, el('h3', {}, title), parts());
   function addonSwitches() {
-    if (!status.addons.length) return el('div', { class: 'pk-sync-addons pk-sync-text' }, 'No other addons on this computer.');
-    return el('div', { class: 'pk-sync-addons' }, status.addons.map((a) => {
-      const notes = [
-        a.on && a.needs && `Waits here until the addon is updated to ${a.needs}.`,
-        a.on && a.left && `${plural(a.left, 'large file')} ${a.left === 1 ? 'stays' : 'stay'} on this computer.`,
-        a.on && a.arriving && (a.open ? 'New data goes in when you close it.' : 'New data goes in when PolyKit next opens.'),
-      ].filter(Boolean).join(' ');
-      return row(a.name, notes, a.on && a.arriving && !a.open ? button('Use It Now', `reload-${a.id}`, () => api.invoke('loadData')) : null, toggle(`Sync ${a.name}`, a.on, (on) => api.invoke('setAddon', a.id, on), `addon-${a.id}`));
-    }));
+    const { length } = status.addons;
+    if (!length) return el('div', { class: 'pk-sync-inner pk-sync-text' }, 'No other addons on this computer yet. The ones you install sync too.');
+    const on = status.addons.filter((a) => a.on).length;
+    const noteOf = (a) => [
+      a.on && a.needs && `Waits here until the addon is updated to ${a.needs}.`,
+      a.on && a.left && `${plural(a.left, 'large file')} ${a.left === 1 ? 'stays' : 'stay'} on this computer.`,
+      a.on && a.arriving && (a.open ? 'New data goes in when you close it.' : 'New data goes in when PolyKit next opens.'),
+    ].filter(Boolean).join(' ');
+    const line = (a) => row(a.name, noteOf(a), a.on && a.arriving && !a.open ? button('Use It Now', `reload-${a.id}`, () => api.invoke('loadData')) : null, toggle(`Sync ${a.name}`, a.on, (yes) => api.invoke('setAddon', a.id, yes), `addon-${a.id}`));
+    // What needs a look is not folded away with the rest.
+    const [special, rest] = [status.addons.filter(noteOf), status.addons.filter((a) => !noteOf(a))];
+    return el('div', { class: 'pk-sync-inner' },
+      el('div', { class: 'pk-sync-head' }, el('span', { class: 'pk-sync-text' }, on === length ? `${length === 1 ? 'Your addon syncs' : `All ${length} sync`}, and so do ones you install later.` : `${on} of ${length} sync. Ones you install later do too.`),
+        on < length ? button('Enable All', 'all-addons', () => api.invoke('allAddons'), 'btn-primary') : null),
+      special.map(line),
+      rest.length ? fold('addons', special.length ? 'Other addons' : 'Choose addons', rest.map(line)) : null);
   }
 
   function offered() {
@@ -411,13 +438,13 @@ PolyKitAddons.register('polykit-sync', async (api) => {
         ['p', 'There is only one Today page and one timetable, so you choose whose to use. The other one’s texts wait under {ui:Set aside for you}.'],
         ['p', 'Is this computer missing addons that you use on the other one? Press {ui:Get All} in PolyKit Sync. PolyKit shows them in one list, installs the ones you leave ticked, and what they saved is there before they first start. One that was installed from a file asks you for that file.'],
         ['p', 'Signing in never syncs. {ui:Still to sign in} lists the accounts you use on another computer and not yet here, each with a button that opens its own sign-in.'],
-        ['p', 'Two different accounts, say one Moodle account on each? Signing in stays separate. If an addon should stay different on this computer, switch it off here; the others keep syncing it.'],
+        ['p', 'Two different accounts, say one Moodle account on each? Signing in stays separate. If an addon should stay different on this computer, switch it off here under {ui:Choose addons}; the others keep syncing it.'],
       ] },
       { id: 'choose', title: 'Choose what syncs', blocks: [
-        ['p', 'Each kind of thing has its own switch, on each computer. Switching one off deletes nothing anywhere. Switch it on again and both sides are put together.'],
-        ['p', '{ui:PolyKit’s settings, theme and shortcuts} starts off. Switched on, it carries your theme, shortcuts, start page, reminder times, study and timer choices and how pages are arranged. Zoom, starting with the computer, updates, folders, sounds and access for AI apps stay where they are.'],
-        ['p', '{ui:Addons} starts off too. Switched on, it shows your other computers which addons you have and where you are signed in, and copies everything they save. Each addon has a switch of its own.'],
-        ['p', 'An imported calendar goes along with its link. A private calendar link works like a key, so switch calendars off if you don’t want it in your Drive.'],
+        ['p', 'Five switches, for each computer on its own: {ui:Notes and study}, {ui:Tasks and calendar}, {ui:Today and Kip}, {ui:Settings and theme} and {ui:Addons}. To leave out a single thing, such as flashcards or calendars, open {ui:Choose one by one}. Switching something off deletes nothing anywhere. Switch it on again and both sides are put together.'],
+        ['p', '{ui:Settings and theme} starts off. Switched on, it carries your theme, shortcuts, start page, reminder times, study and timer choices and how pages are arranged. Zoom, starting with the computer, updates, folders, sounds and access for AI apps stay where they are.'],
+        ['p', '{ui:Addons} starts off too. Switched on, it shows your other computers which addons you have and where you are signed in, and copies everything they save. Addons you install later are included. Under {ui:Choose addons} each one has a switch of its own, and {ui:Enable All} switches all of them on again.'],
+        ['p', 'An imported calendar goes along with its link. A private calendar link works like a key, so switch {ui:Imported calendars} off under {ui:Choose one by one} if you don’t want it in your Drive.'],
         ['p', 'Documents you read come along as whole files, a few at a time after everything else. Files over 50 MB stay on their computer. When your Drive is full, only new documents stop.'],
         ['p', 'Passwords and other saved sign-ins never leave a computer, so you sign in to Moodle, Canvas or your portal once on each.'],
       ] },

@@ -20,7 +20,12 @@
 .pk-sync-part { display: grid; gap: 6px; }
 .pk-sync-part h3 { margin: 0; font: 600 13px/1.4 var(--font-sans); color: var(--text-secondary); }
 .pk-sync-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.pk-sync-addons { padding-left: 18px; }
+/* What belongs to the switch above it, set in and in one frame with the others. */
+.pk-sync-inner { display: grid; gap: 4px; padding: 10px 18px 12px; }
+.pk-sync-inner .settings-row { padding-left: 0; padding-right: 0; }
+.pk-settings .pk-sync :is(.pk-sync-inner, .pk-sync-single) .settings-row { padding-top: 8px; padding-bottom: 8px; min-height: 0; }
+.pk-sync-parts { display: grid; gap: 14px; }
+.pk-sync-text strong { font-weight: 600; color: var(--text-primary); }
 .pk-sync-fold > summary { cursor: pointer; width: fit-content; font-weight: 600; color: var(--text-secondary); }
 .pk-sync-fold > summary:hover { color: var(--text-primary); }
 .pk-sync-fold > :not(summary) { margin-top: 8px; }

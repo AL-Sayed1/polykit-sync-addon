@@ -356,6 +356,24 @@ it('somebody who was connected before hears of what is new first, and it starts 
   assert.deepStrictEqual([b.s.status().news, b.s.status().parts.kip, b.s.status().parts.starred, b.s.status().parts.notes], [[], false, true, true]);
 });
 
+it('one switch for several things, and all addons at once; what was off stays off until then', async (google) => {
+  const a = await polykit(google, 'Laptop');
+  for (const id of ['my-game', 'my-theme']) a.has.install(id);
+  // As 0.10.0 left it: connected, and some of it switched off.
+  a.api.settings.set({ connected: true, account: google.email, agreed: ['exams', 'reader', 'starred', 'calendars', 'kip', 'settings'], parts: { exams: false, calendars: false, addons: true, without: ['my-game', 'gone-game'] } });
+  const now = () => a.s.status();
+  assert.deepStrictEqual([now().parts.exams, now().parts.calendars, now().parts.notes, now().parts.settings, now().news], [false, false, true, false, []]);
+  assert.deepStrictEqual(now().addons.map((x) => [x.id, x.on]), [['my-game', false], ['my-theme', true]]);
+  a.s.setPart(['notes', 'cards', 'exams', 'reader', 'nonsense'], true);
+  assert.deepStrictEqual([now().parts.exams, now().parts.calendars, 'nonsense' in now().parts], [true, false, false]);
+  a.s.setPart(['notes', 'cards', 'exams', 'reader'], false);
+  assert.deepStrictEqual(['notes', 'cards', 'exams', 'reader', 'tasks'].map((p) => now().parts[p]), [false, false, false, false, true]);
+  a.s.allAddons();
+  a.has.install('later');
+  assert.deepStrictEqual([now().parts.addons, now().addons.every((x) => x.on), now().addons.length], [true, true, 3]);
+  await a.syncs();
+});
+
 it('a game that opens gets what is newest, and what was done goes out right after it closes', async (google) => {
   const a = await polykit(google, 'Laptop');
   const b = await polykit(google, 'Desktop');
