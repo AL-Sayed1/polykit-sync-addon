@@ -5,7 +5,7 @@
 const assert = require('node:assert');
 const crypto = require('node:crypto');
 const { startGoogle } = require('./google');
-const { computer, contents, settle } = require('./computers');
+const { computer, contents, settle, ROOT } = require('./computers');
 const { canonical } = require('../lib/util');
 
 function random(seed) {
@@ -22,8 +22,9 @@ const JOIN = `const points = ({ base, older, newer }) => ({ n: base ? older.n + 
 exports.files = { 'save.json': points }; exports.storage = { best: ({ older, newer }) => Math.max(older, newer) };`;
 const PDF = (n) => Buffer.from(`%PDF-1.4 document ${n}`);
 
-/** `released`: the last computer runs this version of PolyKit Sync on the PolyKit of its day, and knows less. */
+/** `released`: the last computer runs this version of PolyKit Sync. 0.9.0 comes with the PolyKit of its day, and knows less. */
 async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = '', log = () => {} } = {}) {
+  const early = released === '0.9.0';
   const r = random(seed);
   // Ids too, so a seed gives the same story every time.
   const ids = random(seed + 7919);
@@ -41,7 +42,7 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = ''
   const word = () => { words += 1; madeBy.set(`w${words}x`, doing); return `w${words}x`; };
   const gone = (text) => { for (const w of String(text).match(WORD) || []) removed.add(w); };
   try {
-    for (let i = 0; i < count; i += 1) computers.push(await computer(google, ['Laptop', 'Desktop', 'Library'][i], released && i === count - 1 ? { parts: { addons: true }, released, older: true } : { parts: { addons: true, settings: true } }));
+    for (let i = 0; i < count; i += 1) computers.push(await computer(google, ['Laptop', 'Desktop', 'Library'][i], released && i === count - 1 ? { parts: { addons: true, ...(early ? {} : { settings: true }) }, released, older: early } : { parts: { addons: true, settings: true } }));
     for (const c of computers) { c.has.install('my-game'); c.has.are(r.of(['stops', 'page'])); c.has.install('my-join'); if (!c.old) c.has.joins('my-join', JOIN); c.focus = 0; }
     computers[0].has.write('my-join', 'save.json', '{"n":0,"names":[]}');
     await settle(...computers);
@@ -125,6 +126,10 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = ''
       links: async (c) => { const p = pages(c); if (!p.length) return; const id = r.of(p); const n = r.int(3); const list = c.other.notes.materials(id); await c.other.notes.setMaterials(id, list.length && r.chance(0.3) ? list.slice(1) : [...list.filter((m) => !m.fileurl?.endsWith(`/${n}.pdf`)), { kind: 'remote', provider: 'moodle', name: `Slides ${n}.pdf`, fileurl: `https://moodle.example/file/${n}.pdf` }]); },
       prefers: (c) => c.me.preferences.write(r.of([{ 'timer.focus': r.of([25, 45, 50, null]) }, { theme: { base: r.of(['dark', 'light']), look: '' } }, { shortcuts: { 'study.dailyReview': r.of(['Alt+S', 'Alt+X', null]) } }, { 'study.decks': decks(c).slice(0, 2) }, { 'notes.favourites': pages(c).slice(0, 2) }])),
     };
+    // 0.10.0 undid these; what somebody does on a computer with a later version counts there too.
+    more.reset = (c) => { if (c.released || r.chance(0.4)) return; for (const { i, widget } of c.me.today.layout.get().layout.breakpoints.lg) if (widget === 'sticky-note') gone(c.me.today.notes.read(i).text); c.me.today.layout.reset(); };
+    more.courses = (c) => { const Grid = require(`${ROOT}/src/shared/bentoGrid`); const { layout, revision } = c.me.today.layout.get(); c.me.today.layout.save(r.chance(0.5) ? Grid.addCourseCards(layout) : Grid.dropCourseCards(layout), { expectedRevision: revision }); };
+    more.classes = (c) => { const n = r.int(4); if (!n && c.released) return; const s = c.me.shared.readTyped().schedule; c.me.shared.writeTyped(n ? { courses: [...(s?.courses || []).filter((x) => x.id !== `c${n}`), { id: `c${n}`, subject: 'IT', courseNumber: `${n}00${r.int(3)}`, title: 'Class', meetings: [{ days: ['SUN'], beginTime: '0900', endTime: '1000' }] }] } : null); };
     let step_ = 0;
     const i_ = () => step_;
     for (const [name, fn] of Object.entries(more)) work[name] = (c) => (c.old && !['plays'].includes(name) ? null : fn(c));
@@ -168,8 +173,8 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = ''
     const whole = computers.map((c) => contents(c));
     // What the released version knows; the rest is compared between the others.
     const known = (x) => Object.fromEntries(Object.entries(x).filter(([key]) => /^(nb|pg|day|deck|prog|task|today|sticky|widget|timetable)/.test(key)).map(([key, { materials: _m, ...v }]) => [key, v]));
-    if (released) assert.deepStrictEqual(whole[1], whole[0]);
-    const all = whole.map((x) => (released ? known(x) : x));
+    if (early) assert.deepStrictEqual(whole[1], whole[0]);
+    const all = whole.map((x) => (early ? known(x) : x));
     const differences = [];
     for (let i = 1; i < all.length; i += 1) {
       for (const key of new Set([...Object.keys(all[0]), ...Object.keys(all[i])])) {
@@ -178,11 +183,13 @@ async function fuzz(seed, { steps = 60, count = 3, trouble = true, released = ''
       }
     }
     if (differences.length) throw new Error(`the computers differ: ${differences.join('\n')}`);
-    const everywhere = JSON.stringify(whole[0]) + JSON.stringify(computers.map((c) => c.engine.state().shown || []));
+    // An earlier version puts a reset page together card by card. The text of a sticky note without a card is still kept, only not set aside.
+    const loose = released ? Object.entries(computers[0].engine.state().items).filter(([key, x]) => key.startsWith('sticky:') && x.h).map(([, x]) => computers[0].engine.valueOf(x.h)) : [];
+    const everywhere = JSON.stringify([whole[0], loose]) + JSON.stringify(computers.map((c) => c.engine.state().shown || []));
     const saved = (c) => canonical([0, 1, 2].map((n) => c.has.read('my-game', `f${n}.txt`)).concat([c.has.settings('my-game'), c.has.kept('my-game'), save(c), ...(c.old ? [] : [])]));
     for (const c of computers) if (saved(c) !== saved(computers[0])) throw new Error(`the addon's data differs:\n${computers.map((x) => `${x.name}: ${saved(x)}`).join('\n')}`);
     // Every point once, and what Kip earned on each computer is known on all of them.
-    if (!released) for (const c of now) assert.deepStrictEqual([save(c).n, c.has.kept('my-join').best || 0], [points, best], `points on ${c.name}`);
+    if (!early) for (const c of now) assert.deepStrictEqual([save(c).n, c.has.kept('my-join').best || 0], [points, best], `points on ${c.name}`);
     else for (const c of now) assert.ok(save(c).n <= points && c.has.kept('my-join').best === (best || undefined), `points on ${c.name}: ${save(c).n} of ${points}, best ${c.has.kept('my-join').best} of ${best}`);
     for (const c of now) assert.deepStrictEqual(Object.fromEntries(Object.entries(c.me.companion.shared().earned.sources || {}).map(([k, v]) => [k, v.focus || 0]).filter(([, n]) => n)), Object.fromEntries(now.filter((x) => x.focus).map((x) => [x.name, x.focus]).sort()), 'Kip');
     const heldAside = [];
